@@ -43,3 +43,28 @@ proxy server on port 58384 (HTTP, localhost only) that forwards requests to the 
 - Now switch back to Gamescope and open the Decky syncthing
 - In the setup, select `Installed directly on the System`
 - This should auto-populate everything and just follow the setup process
+
+## Development & Native Rust Backend
+
+This fork migrates the plugin backend from Python to a native Rust executable (`bin/backend`) built on the `decky-plugin` SDK from [beallio/decky-loader](https://github.com/beallio/decky-loader), paired with a Decky API v1 (`@decky/api` + `@decky/ui`) ESM frontend:
+
+- On [beallio/decky-loader](https://github.com/beallio/decky-loader), `plugin.json` (`"api_version": 1`, `"backend": "bin/backend"`) launches `bin/backend` directly with no Python worker process (`main.py` is ignored).
+- On upstream Python Decky Loader, `main.py` is kept as a byte-identical copy of `decky-plugin/shim/main.py` so the same native `bin/backend` executable still runs there.
+- Both `bin/backend` (`backend-rust/`) and `bin/decky-syncthing-watchdog` (`backend/decky-syncthing-watchdog/`) are built as fully static `x86_64-unknown-linux-musl` binaries.
+
+### Prerequisites
+
+- Rust with the `x86_64-unknown-linux-musl` target (`rustup target add x86_64-unknown-linux-musl`)
+- Node.js >= 24 and `pnpm` (10.33.0)
+
+### Build, Test, and Package
+
+Run commands through `./run.sh` so tool caches and Cargo target directories stay outside the repository:
+
+```sh
+./run.sh pnpm install
+./run.sh scripts/quality-gates   # fmt, clippy, unit/protocol tests, version & shim parity, typecheck, static musl build, package
+```
+
+The packaged plugin ZIP is written to `out/steamdeck-decky-syncthing.zip`.
+

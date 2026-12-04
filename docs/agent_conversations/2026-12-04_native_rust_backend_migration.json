@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-04",
+  "task_objective": "Set up a GitHub fork for steamdeck-decky-syncthing and determine, verify, implement, and test migrating the plugin's Python backend to native Rust so it runs natively on beallio/decky-loader without the Python worker.",
+  "files_modified": [
+    "run.sh",
+    "plugin.json",
+    "package.json",
+    "pnpm-lock.yaml",
+    "tsconfig.json",
+    "main.py",
+    "README.md",
+    "docs/plans/native-rust-backend.md",
+    "backend-rust/Cargo.toml",
+    "backend-rust/Cargo.lock",
+    "backend-rust/src/lib.rs",
+    "backend-rust/src/main.rs",
+    "backend-rust/tests/backend_tests.rs",
+    "scripts/build-frontend.mjs",
+    "scripts/package.sh",
+    "scripts/quality-gates",
+    "src/api/PluginApi.ts",
+    "src/index.tsx",
+    "src/components/QuickAccess.tsx",
+    "src/components/Scrollable.tsx",
+    "src/components/DevicesPanel.tsx",
+    "src/components/settings/SettingsRouter.tsx",
+    "src/components/settings/pages/SettingsPage.tsx",
+    "src/components/settings/pages/DebugPage.tsx",
+    "src/components/setup/SetupRouter.tsx",
+    "src/components/setup/util/loadSettingsForWizardPage.ts",
+    "src/components/setup/pages/SetupPage.tsx",
+    "src/components/setup/pages/PortPage.tsx",
+    "src/components/setup/pages/ApikeyPage.tsx",
+    "src/components/setup/pages/BasicAuthPage.tsx",
+    "src/components/setup/pages/AutostartPage.tsx",
+    "src/components/setup/pages/FinishPage.tsx",
+    "src/components/wizard/Wizard.tsx",
+    "src/api/SyncthingApi.ts",
+    "src/api/SyncthingReactHooks.tsx",
+    "src/util.ts",
+    "src/**/*.ts(x) (decky-frontend-lib -> @decky/ui)"
+  ],
+  "files_removed": [
+    "decky_plugin.pyi",
+    "rollup.config.js"
+  ],
+  "tests_added": [
+    "backend-rust/tests/backend_tests.rs::load_or_init_creates_default_v2_settings_when_missing",
+    "backend-rust/tests/backend_tests.rs::load_or_init_falls_back_to_defaults_on_corrupt_or_unversioned_json",
+    "backend-rust/tests/backend_tests.rs::load_or_init_migrates_v1_to_v2_and_calls_reset_hook",
+    "backend-rust/tests/backend_tests.rs::set_setting_validates_coerces_and_persists",
+    "backend-rust/tests/backend_tests.rs::build_watchdog_env_clears_ld_library_path_and_sets_dbus_fallback",
+    "backend-rust/tests/backend_tests.rs::backend_binary_serves_native_protocol_and_spawns_watchdog"
+  ],
+  "design_decisions": [
+    "Configured origin -> beallio/steamdeck-decky-syncthing and upstream -> theCapypara/steamdeck-decky-syncthing.",
+    "Kept bin/decky-syncthing-watchdog as a separate detached (setsid) static musl binary launched by the native Rust bin/backend so watchdog survives Decky plugin reloads, preserves upgrade PID-file compatibility, and minimizes diff against upstream backend/decky-syncthing-watchdog.",
+    "Migrated frontend from legacy decky-frontend-lib (API v0) to @decky/api + @decky/ui (API v1, ESM) because both beallio/decky-loader (workers.rs) and the decky-plugin SDK reject legacy loader/call_legacy_plugin_method requests for native backends.",
+    "Replaced main.py with the byte-identical 0BSD decky-plugin/shim/main.py (rev 58072a72566942368897f88485f0c61cf4afd213): beallio/decky-loader ignores main.py completely when plugin.json sets backend=bin/backend, while official Python Decky Loader remains compatible.",
+    "Initialized settings (and V1->V2 migration) in on_migration before the Unix socket binds, serialized concurrent set_setting updates under a Tokio Mutex, and wrote decky-syncthing.json atomically via temp file + rename."
+  ],
+  "results": {
+    "unit_and_protocol_tests": "6/6 passed",
+    "static_musl_linking": "Verified INTERP count = 0 for both bin/backend (906 KB) and bin/decky-syncthing-watchdog (11.5 MB)",
+    "frontend_typecheck_and_build": "tsc --noEmit passed with 0 errors; esbuild produced 185 KB ESM dist/index.js",
+    "vm_live_verification": "Deployed to steamdeck-vm running beallio/decky-loader: verified native bin/backend process with zero Python worker, detached decky-syncthing-watchdog session, live WebSocket RPC (get_settings_json, set_setting coercions, unknown key error, legacy call rejection, restart_watchdog keeping backend PID intact while rotating watchdog PID), watchdog /reload-config HTTP 204, and Steam SharedJSContext ESM plugin mount (steamos-ui up/down)."
+  }
+}
