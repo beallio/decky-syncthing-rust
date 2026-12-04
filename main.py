@@ -1,236 +1,288 @@
+# SPDX-License-Identifier: 0BSD
+"""Runs a native plugin backend on the upstream Python Decky Loader.
+
+Copy this file next to plugin.json as main.py, and set "api_version": 1 and
+"backend" in plugin.json. The Rust fork of Decky Loader starts the backend
+itself and ignores this file. The upstream loader imports this file; it starts
+the same backend and relays frontend calls and events over the native worker
+protocol (newline-delimited JSON on DECKY_PLUGIN_SOCKET).
+"""
+
 import asyncio
+import ctypes
+import hashlib
+import itertools
 import json
 import os
+import shutil
+import signal
 import subprocess
-from pathlib import Path
-from shutil import which
-from typing import TypedDict, Literal, Union, NotRequired, Optional
+import sys
+import tempfile
+import time
 
-from decky_plugin import (
-    logger,
-    DECKY_PLUGIN_SETTINGS_DIR,
-    DECKY_PLUGIN_RUNTIME_DIR,
-    DECKY_PLUGIN_LOG_DIR,
-    DECKY_PLUGIN_DIR,
-)
+import decky
 
-# File that should contain settings.
-SETTINGS_PATH = Path(DECKY_PLUGIN_SETTINGS_DIR) / "decky-syncthing.json"
-# File that should contain settings.
-WATCHDOG_BIN_PATH = Path(DECKY_PLUGIN_DIR) / "bin" / "decky-syncthing-watchdog"
-# Path to the watchdog PID file.
-# File that should contain settings.
-WATCHDOG_PID_PATH = Path(DECKY_PLUGIN_RUNTIME_DIR) / "watchdog.pid"
+# Upstream sends SIGKILL to the worker 5 s after it asks it to stop; unload and
+# uninstall must both finish before that.
+STOP_SECONDS = 4.5
+PR_SET_PDEATHSIG = 1
+_prctl = ctypes.CDLL(None, use_errno=True).prctl
+_malloc_trim = getattr(ctypes.CDLL(None), "malloc_trim", None)  # glibc only
+TRIM_LINE_BYTES = 1024 * 1024
+TRIM_DELAY_SECONDS = 1.0
 
 
-# Old configs:
-class SettingsV1(TypedDict):
-    config_version: Literal[1]
-    autostart: bool
-    flatpak_name: str
-    port: int
-    api_key: str
-    basic_auth_user: str
-    basic_auth_pass: str
-    keep_running_on_desktop: bool
+def _park_at_socket_eof():
+    # Upstream's worker reads its loader socket in a loop that never yields at
+    # EOF. When the loader closes the socket before the worker handles SIGTERM,
+    # the worker spins until SIGKILL and _unload/_uninstall never run
+    # (SteamDeckHomebrew/decky-loader#975). Wait forever at EOF instead.
+    # shortcut: patches an upstream internal; drop once upstream ships #972.
+    module = sys.modules.get("decky_loader.localplatform.localsocket")
+    socket = getattr(module, "UnixSocket", None)
+    read = getattr(socket, "_read_single_line", None)
+    if read is None or getattr(read, "parks_at_eof", False):
+        return
+
+    async def read_or_park(self, reader):
+        line = await read(self, reader)
+        if not line and reader.at_eof():
+            await asyncio.get_running_loop().create_future()
+        return line
+
+    read_or_park.parks_at_eof = True
+    socket._read_single_line = read_or_park
 
 
-# See `backend/decky-syncthing-watchdog/src/settings.rs` for details.
-class SettingsV2(TypedDict):
-    config_version: Literal[2]
-    mode: Union[Literal["systemd"], Literal["systemd_system"], Literal["flatpak"]]
-    # Mode: systemd OR systemd_system
-    service_name: str
-    # Mode: flatpak
-    flatpak_name: str
-    flatpak_binary: str
-    # General:
-    autostart: Union[Literal["no"], Literal["boot"], Literal["gamescope"]]
-    keep_running_on_desktop: bool
-    port: int
-    api_key: str
-    basic_auth_user: str
-    basic_auth_pass: str
-    # if not True, show wizard and do not run any services.
-    # If "migrating" the UI will be optimized for migrating to V2:
-    is_setup: Union[bool, Literal["migratingV2"]]
-    # Only for the wizard - if set force looking for the Syncthing configuration XML
-    # in a Flatpak settings directory, even if the `flatpak` mode is not enabled. The value
-    # is the name of the Flatpak
-    _wizard_force_flatpak_config_for: NotRequired[Optional[str]]
+_park_at_socket_eof()
 
 
-# noinspection PyAttributeOutsideInit
+def _backend_path():
+    with open(os.path.join(decky.DECKY_PLUGIN_DIR, "plugin.json")) as file:
+        backend = json.load(file).get("backend")
+    if not isinstance(backend, str) or not backend or os.path.isabs(backend):
+        raise RuntimeError("plugin.json has no relative backend path")
+    plugin = os.path.realpath(decky.DECKY_PLUGIN_DIR)
+    path = os.path.realpath(os.path.join(plugin, backend))
+    if os.path.commonpath([plugin, path]) != plugin or not os.access(path, os.X_OK):
+        raise RuntimeError(f"backend {backend!r} is not an executable inside the plugin")
+    return path
+
+
+def _digest(file):
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: file.read(1024 * 1024), b""):
+        digest.update(chunk)
+    return digest.digest()
+
+
+def _stage():
+    # A separate executable avoids ETXTBSY when upstream extracts an update
+    # over the live plugin folder. Rename also works while the old copy runs.
+    source = _backend_path()
+    os.makedirs(decky.DECKY_PLUGIN_RUNTIME_DIR, exist_ok=True)
+    copy = _copy_path()
+    with open(source, "rb") as packaged:
+        existing_digest = None
+        try:
+            if (
+                not os.path.islink(copy)
+                and os.path.isfile(copy)
+                and os.access(copy, os.X_OK)
+                and not os.path.samefile(source, copy)
+            ):
+                with open(copy, "rb") as existing:
+                    existing_digest = _digest(existing)
+        except OSError:
+            pass
+        if existing_digest is not None:
+            if _digest(packaged) == existing_digest:
+                return copy
+            packaged.seek(0)
+        fd, staged = tempfile.mkstemp(dir=decky.DECKY_PLUGIN_RUNTIME_DIR)
+        try:
+            with os.fdopen(fd, "wb") as target:
+                shutil.copyfileobj(packaged, target)
+            os.chmod(staged, 0o700)
+            os.replace(staged, copy)
+        except BaseException:
+            os.unlink(staged)
+            raise
+    return copy
+
+
+def _start(env):
+    worker = os.getpid()
+
+    def die_with_worker():
+        # Last resort if the worker is killed. SIGKILL, because the SDK handles
+        # only the first SIGTERM and then waits for its hooks without a limit.
+        if _prctl(PR_SET_PDEATHSIG, signal.SIGKILL) != 0 or os.getppid() != worker:
+            os._exit(1)
+
+    return subprocess.Popen(
+        [_stage()], env={**os.environ, **env}, preexec_fn=die_with_worker
+    )
+
+
+def _copy_path():
+    return os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, ".decky-native-backend")
+
+
+def _wait(process, deadline):
+    # Blocks the event loop on purpose. When upstream closes the plugin socket
+    # during stop, its listener spins on EOF without yielding, so an _unload
+    # that awaits never resumes and the worker is killed after 5 s.
+    try:
+        process.wait(max(0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        decky.logger.warning("Backend did not stop in time; killing it")
+        process.kill()
+        process.wait()
+
+
 class Plugin:
-    settings: SettingsV2
+    def __init__(self):
+        self._process = None
+        self._writer = None
+        self._directory = None
+        self._ready = asyncio.Event()
+        self._error = None
+        self._pending = {}
+        self._ids = itertools.count()
+        self._deadline = None
+        self._trim = None
+        self._trim_armed = False
 
-    async def get_settings_json(self) -> str:
-        return json.dumps(self.settings)
+    def __getattr__(self, name):
+        # Upstream finds frontend methods with getattr; hooks start with "_".
+        if name.startswith("_"):
+            raise AttributeError(name)
 
-    async def restart_watchdog(self):
-        await reset_all_processes()
-        start_watchdog()
+        async def call(*args):
+            return await self._call(name, list(args))
 
-    async def set_setting(self, setting: str, value: any):
-        # TODO: Could do this nicer with some typing magic.
-        if setting not in self.settings and setting != "_wizard_force_flatpak_config_for":
-            logger.error(f"Unknown setting: {setting}")
-            raise KeyError(f"Unknown setting: {setting}")
-        # Sometimes the frontend lib doesn't properly convert the data types, make sure it's correct
-        if setting == "port":
-            value = int(value)
-        if value == "true":
-            value = True
-        if value == "false":
-            value = False
-        self.settings[setting] = value  # type: ignore
-        with open(SETTINGS_PATH, "w") as f:
-            json.dump(self.settings, f)
-        logger.info("Updated settings.")
+        return call
+
+    async def _call(self, method, args):
+        await self._ready.wait()
+        if self._error is not None:
+            raise RuntimeError(self._error)
+        self._postpone_trim()
+        key = str(next(self._ids))
+        reply = asyncio.get_running_loop().create_future()
+        self._pending[key] = reply
+        message = {"type": 0, "method": method, "id": key, "args": args}
+        try:
+            self._writer.write(json.dumps(message, ensure_ascii=False).encode("utf-8") + b"\n")
+            await self._writer.drain()
+            return await reply
+        finally:
+            self._pending.pop(key, None)
 
     async def _main(self):
-        logger.info("Loaded.")
-        self.log_file = None
-        self.syncthing = None
-        self.settings = await load_settings()
-        start_watchdog()
-        while True:
-            await asyncio.sleep(1)
-
-
-def start_watchdog():
-    """
-    We start a background watchdog process, that keeps track of Syncthing and also acts
-    as a proxy server to Syncthing (so that the end-user doesn't have to worry about having to
-    disable SSL or importing the certificate to make it work). It also makes it easier to deal with the delay
-    when starting up from the frontend code.
-
-    It exists because it's easier to keep track of the Syncthing process with something that isn't
-    directly tied to this plugin being loaded by Decky, as Decky sporadically seems to reload the plugin
-    without properly unloading it first.
-    It manages Systemd services to control Syncthing (it may also create/uninstall them if needed in Flatpak mode)
-    and acts as a HTTP proxy server for the web UI
-    This watchdog itself is NOT stopped by this plugin, as it's lightweight enough to just keep running.
-    Also note, we are always trying to start the watchdog when loading the plugin. The watcher will self-terminate
-    if it finds out it's already running (it checks the PID file and sees if that process is alive).
-    """
-    logger.info("Watchdog starting...")
-    env = dict(os.environ)
-    patch_env(env)
-    # On the real Deck the session bus variable may not be set. This is not bulletproof, but what can you do:
-    if "DBUS_SESSION_BUS_ADDRESS" not in env:
-        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/user/{os.getuid()}/bus"
-    subprocess.Popen(
-        [
-            WATCHDOG_BIN_PATH,
-            SETTINGS_PATH,
-            WATCHDOG_PID_PATH,
-            DECKY_PLUGIN_LOG_DIR,
-        ],
-        env=env,
-        # do not attach to this process.
-        start_new_session=True,
-    )
-
-
-async def load_settings() -> SettingsV2:
-    if os.path.exists(SETTINGS_PATH):
         try:
-            with open(SETTINGS_PATH, "rb") as f:
-                settings = json.load(f)
-        except Exception as ex:
-            logger.error(
-                f"Failed reading config, using default. Exception: {ex}",
-            )
-            return default_settings(save=True)
-        if "config_version" not in settings:
-            logger.error(f"Unsupported settings version, using default.")
-            return default_settings(save=True)
-        if settings["config_version"] == 1:
-            logger.error(f"Running settings migration to V2.")
-            return await migrate_settings_v2(settings)
-        return settings
-    return default_settings(save=True)
+            self._directory = tempfile.mkdtemp(prefix="decky-native-")
+            socket = os.path.join(self._directory, "backend.sock")
+            self._process = _start({"DECKY_PLUGIN_SOCKET": socket})
+            # The backend listens only after its migration hook.
+            while True:
+                if self._process.poll() is not None:
+                    raise RuntimeError(f"backend exited with {self._process.returncode}")
+                try:
+                    # No line cap: a whole reply is one line, and plugin data can be large.
+                    reader, self._writer = await asyncio.open_unix_connection(
+                        socket, limit=sys.maxsize
+                    )
+                    break
+                except (FileNotFoundError, ConnectionRefusedError):
+                    await asyncio.sleep(0.05)
+        except Exception as error:
+            decky.logger.error(f"Could not start the native backend: {error}")
+            self._fail(f"native backend did not start: {error}")
+            return
+        self._ready.set()
+        await self._relay(reader)
 
+    async def _relay(self, reader):
+        try:
+            while line := await reader.readline():
+                # Handled in its own frame, so no reference to a reply outlives it
+                # while the relay waits for the next line.
+                if len(line) > TRIM_LINE_BYTES:
+                    self._trim_armed = True
+                await self._handle(line)
+                line = None
+                self._postpone_trim()
+        except Exception as error:
+            self._fail(f"native backend relay failed: {error}")
+        finally:
+            self._writer.close()
+            if self._error is None:
+                self._fail("native backend stopped")
 
-def default_settings(*, save=False) -> SettingsV2:
-    defaults = SettingsV2(
-        config_version=2,
-        mode="systemd",
-        service_name="",
-        flatpak_name="",
-        flatpak_binary="syncthing",
-        autostart="no",
-        keep_running_on_desktop=False,
-        port=8384,
-        api_key="",
-        basic_auth_user="",
-        basic_auth_pass="",
-        is_setup=False,
-    )
-    if save:
-        with open(SETTINGS_PATH, "w") as f:
-            json.dump(defaults, f)
-    return defaults
+    async def _handle(self, line):
+        message = json.loads(line)
+        del line
+        if message.get("type") == 1:
+            reply = self._pending.get(message.get("id"))
+            if reply is None or reply.done():
+                return
+            if message.get("success"):
+                reply.set_result(message.get("res"))
+            else:
+                reply.set_exception(RuntimeError(message.get("res")))
+        elif message.get("type") == 2:
+            await decky.emit(message["event"], *message.get("args", []))
 
+    def _postpone_trim(self):
+        # glibc keeps freed reply memory in its arenas. After a large reply, give
+        # it back only once the relay has been quiet: any call or reply restarts
+        # the wait, so the trim and its page refaults stay out of active traffic.
+        if not self._trim_armed or _malloc_trim is None:
+            return
+        if self._trim is not None:
+            self._trim.cancel()
+        self._trim = asyncio.get_running_loop().call_later(TRIM_DELAY_SECONDS, self._idle_trim)
 
-async def migrate_settings_v2(old: SettingsV1) -> SettingsV2:
-    settings = SettingsV2(
-        config_version=2,
-        mode="flatpak",
-        service_name="",
-        flatpak_name=old["flatpak_name"],
-        flatpak_binary="syncthing",
-        autostart="gamescope" if old["autostart"] else "no",
-        keep_running_on_desktop=old["keep_running_on_desktop"],
-        port=old["port"],
-        api_key=old["api_key"],
-        basic_auth_user=old["basic_auth_user"],
-        basic_auth_pass=old["basic_auth_pass"],
-        is_setup="migratingV2"
-    )
+    def _idle_trim(self):
+        self._trim = None
+        if self._pending:
+            self._postpone_trim()
+            return
+        self._trim_armed = False
+        _malloc_trim(0)
 
-    await reset_all_processes()
-    with open(SETTINGS_PATH, "w") as f:
-        json.dump(settings, f)
-    return settings
+    def _fail(self, error):
+        self._error = error
+        self._ready.set()
+        for reply in self._pending.values():
+            if not reply.done():
+                reply.set_exception(RuntimeError(error))
 
+    async def _unload(self):
+        self._deadline = time.monotonic() + STOP_SECONDS
+        if self._process is not None:
+            self._process.send_signal(signal.SIGTERM)
+            _wait(self._process, self._deadline)
+        if self._directory is not None:
+            shutil.rmtree(self._directory, ignore_errors=True)
 
-async def reset_all_processes():
-    # Force exit all Syncthing related processes. This will also exit the (old) watchdog.
-    env = patch_env(dict(os.environ))
-    # Use pkill if we find it
-    pkill = which("pkill")
-    killall = which("killall")
-    if pkill is not None:
-        logger.info("Killing all syncthing processes with pkill...")
-        subprocess.Popen(
-            [
-                pkill,
-                'syncthing'
-            ],
-            env=env,
-            start_new_session=True,
-        )
-    elif killall is not None:
-        # Otherwise fallback to killall
-        logger.info("Killing all syncthing processes with killall...")
-        subprocess.Popen(
-            [
-                killall,
-                '-r',
-                '.*syncthing.*'
-            ],
-            env=env,
-            start_new_session=True,
-        )
-    else:
-        logger.warning("Could not kill watchdog, neither killall nor pkill found!")
-    await asyncio.sleep(2)
-
-
-def patch_env(env):
-    # Empty LD_LIBRARY_PATH mandatory for compatibility reasons. At the time of writing sadly only documented on Discord:
-    # https://discord.com/channels/960281551428522045/960284327445418044/1399778816670437568
-    env["LD_LIBRARY_PATH"] = ""
-    return env
+    async def _uninstall(self):
+        # Upstream reports an uninstall only after _unload, so run the backend's
+        # uninstall hook alone in a second process.
+        deadline = self._deadline or time.monotonic() + STOP_SECONDS
+        try:
+            process = _start({"DECKY_PLUGIN_HOOK": "uninstall"})
+        except Exception as error:
+            decky.logger.error(f"Could not run the backend uninstall hook: {error}")
+        else:
+            _wait(process, deadline)
+            if process.returncode:
+                decky.logger.error(f"Backend uninstall hook exited with {process.returncode}")
+        # Upstream leaves the runtime directory in place after an uninstall.
+        try:
+            os.unlink(_copy_path())
+        except FileNotFoundError:
+            pass

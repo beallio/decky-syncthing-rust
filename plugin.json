@@ -1,6 +1,8 @@
 {
   "name": "Syncthing",
   "author": "Capypara",
+  "api_version": 1,
+  "backend": "bin/backend",
   "flags": [
     "debug"
   ],

@@ -1,0 +1,26 @@
+[package]
+name = "decky-syncthing-backend"
+version = "0.2.7"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "backend"
+path = "src/main.rs"
+
+[dependencies]
+decky-plugin = { version = "0.1.0", git = "https://github.com/beallio/decky-loader", rev = "58072a72566942368897f88485f0c61cf4afd213" }
+libc = "0.2"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
