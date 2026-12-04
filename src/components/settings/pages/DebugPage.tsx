@@ -3,25 +3,20 @@ import {
     DialogControlsSection,
     DialogControlsSectionHeader,
     Field,
-    ServerAPI
-} from "decky-frontend-lib";
+} from "@decky/ui";
 import {FC} from "react";
 import WithSuspense from "../../WithSuspense";
-import {PLUGIN_API_RESTART_WATCHDOG} from "../../../consts";
+import {restartWatchdog} from "../../../api/PluginApi";
 import {FaBomb} from "react-icons/fa";
 
-interface DebugPageProps {
-    serverApi: ServerAPI
-}
-
-export const DebugPage: FC<DebugPageProps> = ({serverApi}) => {
+export const DebugPage: FC = () => {
 
     const restartSyncthing = async () => {
-        const currentValResult = await serverApi.callPluginMethod<{}, string>(PLUGIN_API_RESTART_WATCHDOG, {});
-        if (currentValResult.success) {
+        try {
+            await restartWatchdog();
             console.info(`Decky Syncthing: restarted watchdog.`);
-        } else {
-            console.error(`Decky Syncthing: failed restarting watchdog: ${currentValResult.result}`);
+        } catch (err) {
+            console.error(`Decky Syncthing: failed restarting watchdog: ${err}`);
         }
     };
 

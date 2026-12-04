@@ -1,5 +1,5 @@
 import {FC} from "react";
-import {DialogBody, DialogButton, DialogControlsSection} from "decky-frontend-lib";
+import {DialogBody, DialogButton, DialogControlsSection} from "@decky/ui";
 import {CheckError} from "../../../api/WatchdogApi";
 
 interface GenericWizardErrorProps {

@@ -1,9 +1,8 @@
-import {DialogBody, DialogButton, DialogControlsSection} from 'decky-frontend-lib';
+import {DialogBody, DialogButton, DialogControlsSection} from '@decky/ui';
 import {FunctionComponent, useCallback, useEffect, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {Loader} from "../../Loader";
-import {PLUGIN_API_SET_SETTING} from "../../../consts";
-import {SetSettingParams} from "../../settings/pages/SettingsPage";
+import {setSetting} from "../../../api/PluginApi";
 import Setting from "../../Setting";
 import {Settings} from "../../../Settings";
 import {loadSettingsForWizardPage} from "../util/loadSettingsForWizardPage";
@@ -14,7 +13,7 @@ export type ApplyConfig =
     | {type: "flatpak", flatpakName: string; flatpakBinary: string}
     | {type: "syncthingy", systemdService: string, flatpakName: string};
 
-const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, backPage, serverApi}) => {
+const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, backPage}) => {
     const [loading, setLoading] = useState(true);
     const [settings, setSettings] = useState<Settings | null>(null);
 
@@ -23,48 +22,18 @@ const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, 
             // Set settings
             let promises = [];
             if (applyConf.type === "systemd" || applyConf.type === "systemd_system") {
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "mode",
-                    value: applyConf.type,
-                }));
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "service_name",
-                    value: applyConf.systemdService,
-                }));
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "_wizard_force_flatpak_config_for",
-                    value: null,
-                }));
+                promises.push(setSetting("mode", applyConf.type));
+                promises.push(setSetting("service_name", applyConf.systemdService));
+                promises.push(setSetting("_wizard_force_flatpak_config_for", null));
             } if (applyConf.type === "syncthingy") {
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "mode",
-                    value: "systemd",
-                }));
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "service_name",
-                    value: applyConf.systemdService,
-                }));
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "_wizard_force_flatpak_config_for",
-                    value: applyConf.flatpakName,
-                }));
+                promises.push(setSetting("mode", "systemd"));
+                promises.push(setSetting("service_name", applyConf.systemdService));
+                promises.push(setSetting("_wizard_force_flatpak_config_for", applyConf.flatpakName));
             } else if (applyConf.type === "flatpak") {
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "mode",
-                    value: applyConf.type,
-                }));
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "flatpak_name",
-                    value: applyConf.flatpakName,
-                }));
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "flatpak_binary",
-                    value: applyConf.flatpakBinary,
-                }));
-                promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                    setting: "_wizard_force_flatpak_config_for",
-                    value: null,
-                }));
+                promises.push(setSetting("mode", applyConf.type));
+                promises.push(setSetting("flatpak_name", applyConf.flatpakName));
+                promises.push(setSetting("flatpak_binary", applyConf.flatpakBinary));
+                promises.push(setSetting("_wizard_force_flatpak_config_for", null));
             }
             await Promise.all(promises);
             // Progress to next page
@@ -76,8 +45,8 @@ const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, 
     let body;
 
     useEffect(() => {
-        loadSettingsForWizardPage(setSettings, setLoading, serverApi);
-    }, [serverApi]);
+        loadSettingsForWizardPage(setSettings, setLoading);
+    }, []);
 
     const onChange = (setting: string, value: any) => {
         let newSettings: Settings;

@@ -1,5 +1,5 @@
 import {FC} from "react";
-import {Field} from "decky-frontend-lib";
+import {Field} from "@decky/ui";
 import {Device, StConnections} from "../../../api/SyncthingApi";
 import {FaEye} from "react-icons/fa";
 import {formatDate} from "../../../formatDate";

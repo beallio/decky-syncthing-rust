@@ -1,16 +1,15 @@
-import {DialogBody, DialogButton, DialogControlsSection} from 'decky-frontend-lib';
+import {DialogBody, DialogButton, DialogControlsSection} from '@decky/ui';
 import {FunctionComponent, ReactNode, useEffect, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {CheckError, WatchdogApi} from "../../../api/WatchdogApi";
-import {SetSettingParams} from "../../settings/pages/SettingsPage";
-import {PLUGIN_API_SET_SETTING} from "../../../consts";
+import {setSetting} from "../../../api/PluginApi";
 import {Loader} from "../../Loader";
 import {GenericWizardError} from "../util/GenericWizardError";
 import {Settings} from "../../../Settings";
 import {loadSettingsForWizardPage} from "../util/loadSettingsForWizardPage";
 import Setting from "../../Setting";
 
-const BasicAuthPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBackNavAllowed, serverApi}) => {
+const BasicAuthPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBackNavAllowed}) => {
     const [loading, setLoading] = useState(true);
     const [basicAuthUser, setBasicAuthUser] = useState("");
     const [error, setError] = useState<CheckError | null>(null);
@@ -19,14 +18,8 @@ const BasicAuthPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, s
 
     const setAndContinue = async (user: string, password: string) => {
         const promises = [];
-        promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-            setting: "basic_auth_user",
-            value: user,
-        }));
-        promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-            setting: "basic_auth_pass",
-            value: password,
-        }));
+        promises.push(setSetting("basic_auth_user", user));
+        promises.push(setSetting("basic_auth_pass", password));
         await Promise.all(promises);
         // Progress to next page
         nextPage({});
@@ -47,9 +40,9 @@ const BasicAuthPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, s
     useEffect(() => {
         if (!loading && error == null && settings == null) {
             setLoading(true);
-            loadSettingsForWizardPage(setSettings, setLoading, serverApi);
+            loadSettingsForWizardPage(setSettings, setLoading);
         }
-    }, [serverApi, loading, settings, error]);
+    }, [loading, settings, error]);
 
     useEffect(() => {
         if (settings != null && basicAuthUser != null) {

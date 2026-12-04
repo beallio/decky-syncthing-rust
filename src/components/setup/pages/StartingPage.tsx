@@ -1,4 +1,4 @@
-import {DialogBody, DialogButton, DialogControlsSection} from 'decky-frontend-lib';
+import {DialogBody, DialogButton, DialogControlsSection} from '@decky/ui';
 import {FunctionComponent, ReactNode, useEffect, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {Loader} from "../../Loader";

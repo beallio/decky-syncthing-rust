@@ -1,5 +1,5 @@
 import {FC} from "react";
-import {Field} from "decky-frontend-lib";
+import {Field} from "@decky/ui";
 import {Device} from "../../../api/SyncthingApi";
 import {FaLevelDownAlt} from "react-icons/fa";
 

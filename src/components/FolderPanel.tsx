@@ -3,7 +3,7 @@ import {
     Folder, folderStatus,
     SyncthingApi
 } from "../api/SyncthingApi";
-import {PanelSectionRow, showModal} from "decky-frontend-lib";
+import {PanelSectionRow, showModal} from "@decky/ui";
 import {Loader} from "./Loader";
 import {PanelErrorContent} from "./PanelErrorContent";
 import {SyncthingEntity} from "./SyncthingEntity";

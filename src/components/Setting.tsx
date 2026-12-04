@@ -1,4 +1,4 @@
-import {Field, TextField, Toggle} from 'decky-frontend-lib';
+import {Field, TextField, Toggle} from '@decky/ui';
 import {ChangeEventHandler, FunctionComponent} from 'react';
 
 interface SettingProps {

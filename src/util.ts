@@ -22,7 +22,7 @@ export function byteUnit(bytes: number, si=false, dp=1): string {
 }
 
 // Source: https://github.com/syncthing/syncthing/blob/ac942e2481fa0692f0a51bd9fd6b2a6b4142bd32/gui/default/syncthing/core/durationFilter.js#L4
-const SECONDS_IN = {"d": 86400, "h": 3600, "m": 60, "s": 1};
+const SECONDS_IN: Record<string, number> = {"d": 86400, "h": 3600, "m": 60, "s": 1};
 export function durationUnit(input: number, precision = "s"): string {
     let result = "";
     for (let k in SECONDS_IN) {

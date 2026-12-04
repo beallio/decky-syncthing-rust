@@ -3,27 +3,17 @@ import {
     DialogControlsSection,
     DialogControlsSectionHeader,
     Field,
-    ServerAPI,
     Spinner
-} from "decky-frontend-lib";
+} from "@decky/ui";
 import {useEffect, useState, FC} from "react";
 import WithSuspense from "../../WithSuspense";
 import Setting from "../../Setting";
 import {Settings} from "../../../Settings";
-import {PLUGIN_API_GET_SETTINGS_JSON, PLUGIN_API_SET_SETTING} from "../../../consts";
+import {getSettingsJson, setSetting} from "../../../api/PluginApi";
 import {WatchdogApi} from "../../../api/WatchdogApi";
 import SettingDropdown from "../../SettingDropdown";
 
-export interface SetSettingParams {
-    setting: string;
-    value: any;
-}
-
-interface SettingsPageProps {
-    serverApi: ServerAPI
-}
-
-export const SettingsPage: FC<SettingsPageProps> = ({serverApi}) => {
+export const SettingsPage: FC = () => {
 
     const [loading, setLoading] = useState(true);
     const [settings, setSettings] = useState<Settings | null>(null);
@@ -31,30 +21,26 @@ export const SettingsPage: FC<SettingsPageProps> = ({serverApi}) => {
 
     useEffect(() => {
         const onLoad = async () => {
-            const currentValResult = await serverApi.callPluginMethod<{}, string>(PLUGIN_API_GET_SETTINGS_JSON, {});
-            if (currentValResult.success) {
+            try {
+                const currentValResult = await getSettingsJson();
                 console.info(`Decky Syncthing: loaded settings.`);
-                setSettings(JSON.parse(currentValResult.result));
-            } else {
-                console.error(`Decky Syncthing: failed loading settings: ${currentValResult.result}`);
-                setError(currentValResult.result);
+                setSettings(JSON.parse(currentValResult));
+            } catch (err) {
+                console.error(`Decky Syncthing: failed loading settings: ${err}`);
+                setError(`${err}`);
             }
             setLoading(false);
         };
         onLoad();
-    }, [serverApi]);
+    }, []);
 
     const onChange = (setting: string, value: any) => {
-        serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-            setting,
-            value
-        }).then(
-            (result) => {
-                if (result.success) {
-                    console.info(`Decky Syncthing: set setting ${setting} to ${value}`);
-                } else {
-                    console.error(`Decky Syncthing: FAILED setting ${setting} to ${value}: ${result.result}`)
-                }
+        setSetting(setting, value).then(
+            () => {
+                console.info(`Decky Syncthing: set setting ${setting} to ${value}`);
+            },
+            (err) => {
+                console.error(`Decky Syncthing: FAILED setting ${setting} to ${value}: ${err}`);
             }
         ).then(() => {
             (new WatchdogApi()).reloadSettings();

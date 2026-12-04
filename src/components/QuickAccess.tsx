@@ -7,15 +7,15 @@ import {
     PanelSection,
     PanelSectionRow,
     Router,
-    ServerAPI,
     sleep,
-} from "decky-frontend-lib";
+} from "@decky/ui";
 import {FaGlobe, FaPowerOff, FaSyncAlt, FaWrench} from "react-icons/fa";
 import {SyncthingState} from "./SyncthingState";
 import {Settings} from "../Settings";
 import {FolderPanel} from "./FolderPanel";
 import {DevicesPanel} from "./DevicesPanel";
-import {PLUGIN_API_GET_SETTINGS_JSON, SyncthingProcessState, WATCHDOG_PROXY_URL} from "../consts";
+import {SyncthingProcessState, WATCHDOG_PROXY_URL} from "../consts";
+import {getSettingsJson} from "../api/PluginApi";
 import {WatchdogApi} from "../api/WatchdogApi";
 import {SyncthingApi} from "../api/SyncthingApi";
 import {Loader} from "./Loader";
@@ -24,7 +24,7 @@ import {WelcomePanel} from "./WelcomePanel";
 
 const MAX_TRIES = 150;
 
-export const QuickAccess: FC<{ serverApi: ServerAPI }> = ({serverApi}) => {
+export const QuickAccess: FC = () => {
     const [state, setState] = useState<SyncthingProcessState | string>(SyncthingProcessState.Unknown);
     const [settings, setSettings] = useState<Settings | null>(null);
     const [loading, setLoading] = useState(false);
@@ -42,15 +42,10 @@ export const QuickAccess: FC<{ serverApi: ServerAPI }> = ({serverApi}) => {
             const newState = await watchdogApi.getState();
             console.info(`Decky Syncthing: loaded state: ${newState}.`);
             setState(newState);
-            const settingsResult = await serverApi.callPluginMethod<{}, string>(PLUGIN_API_GET_SETTINGS_JSON, {});
-            if (settingsResult.success) {
-                console.info(`Decky Syncthing: loaded settings.`);
-                setSettings(JSON.parse(settingsResult.result));
-                setError(null);
-            } else {
-                console.error(`Decky Syncthing: failed loading settings: ${settingsResult.result}`);
-                setError(settingsResult.result);
-            }
+            const settingsJson = await getSettingsJson();
+            console.info(`Decky Syncthing: loaded settings.`);
+            setSettings(JSON.parse(settingsJson));
+            setError(null);
         } catch (err) {
             console.error(`Decky Syncthing: failed loading state: ${err}`);
             setError(`${err}`);
@@ -105,7 +100,7 @@ export const QuickAccess: FC<{ serverApi: ServerAPI }> = ({serverApi}) => {
 
     useEffect(() => {
         reloadState();
-    }, [serverApi]);
+    }, []);
 
     if (loading) {
         if (settings != null) {

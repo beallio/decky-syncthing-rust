@@ -1,5 +1,5 @@
 import {FC} from "react";
-import {DialogButton, PanelSection, PanelSectionRow, Router} from "decky-frontend-lib";
+import {DialogButton, PanelSection, PanelSectionRow, Router} from "@decky/ui";
 import {SyncthingIcon} from "./SyncthingIcon";
 import {FaSyncAlt} from "react-icons/fa";
 

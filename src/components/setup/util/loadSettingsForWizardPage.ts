@@ -1,15 +1,14 @@
 import {Settings} from "../../../Settings";
-import {PLUGIN_API_GET_SETTINGS_JSON} from "../../../consts";
-import {ServerAPI} from "decky-frontend-lib";
+import {getSettingsJson} from "../../../api/PluginApi";
 
-export function loadSettingsForWizardPage(setSettings: (_: Settings | null) => any, setLoading: (_: boolean) => any, serverApi: ServerAPI) {
+export function loadSettingsForWizardPage(setSettings: (_: Settings | null) => any, setLoading: (_: boolean) => any) {
     const onLoad = async () => {
-        const currentValResult = await serverApi.callPluginMethod<{}, string>(PLUGIN_API_GET_SETTINGS_JSON, {});
-        if (currentValResult.success) {
+        try {
+            const currentValResult = await getSettingsJson();
             console.info(`Decky Syncthing: loaded settings.`);
-            setSettings(JSON.parse(currentValResult.result));
-        } else {
-            console.error(`Decky Syncthing: failed loading settings: ${currentValResult.result}`);
+            setSettings(JSON.parse(currentValResult));
+        } catch (err) {
+            console.error(`Decky Syncthing: failed loading settings: ${err}`);
             setSettings(null);
         }
         setLoading(false);

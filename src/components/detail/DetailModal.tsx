@@ -1,5 +1,5 @@
 import {FC, ReactNode} from "react";
-import {DialogBody, DialogControlsSection, DialogHeader, Focusable, ModalRoot} from "decky-frontend-lib";
+import {DialogBody, DialogControlsSection, DialogHeader, Focusable, ModalRoot} from "@decky/ui";
 import {Loader} from "../Loader";
 import style from "../../style.css";
 import {Scrollable} from "../Scrollable";

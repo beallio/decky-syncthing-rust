@@ -1,4 +1,4 @@
-import {Dropdown, Field, SingleDropdownOption} from 'decky-frontend-lib';
+import {Dropdown, Field, SingleDropdownOption} from '@decky/ui';
 import {FunctionComponent, ReactNode} from 'react';
 
 type OptionValue = string | { label: string; description: string; };

@@ -1,7 +1,6 @@
 import {
-    ServerAPI,
     SidebarNavigation,
-} from "decky-frontend-lib";
+} from "@decky/ui";
 import {FC} from "react";
 import WithSuspense from "../WithSuspense";
 import {FaBug, FaWrench} from "react-icons/fa";
@@ -10,11 +9,7 @@ import {FaWandMagic} from "react-icons/fa6";
 import {DebugPage} from "./pages/DebugPage";
 import {SetupPage} from "./pages/SetupPage";
 
-interface SettingsRouterProps {
-    serverApi: ServerAPI
-}
-
-export const SettingsRouter: FC<SettingsRouterProps> = ({ serverApi }) => {
+export const SettingsRouter: FC = () => {
     const pages = [
         {
             title: "Setup",
@@ -27,7 +22,7 @@ export const SettingsRouter: FC<SettingsRouterProps> = ({ serverApi }) => {
         {
             title: "Settings",
             content: (
-                <SettingsPage serverApi={serverApi}/>
+                <SettingsPage/>
             ),
             route: '/decky-syncthing/settings/general',
             icon: <FaWrench/>,
@@ -35,7 +30,7 @@ export const SettingsRouter: FC<SettingsRouterProps> = ({ serverApi }) => {
         {
             title: "Debug",
             content: (
-                <DebugPage serverApi={serverApi}/>
+                <DebugPage/>
             ),
             route: '/decky-syncthing/settings/debug',
             icon: <FaBug/>,

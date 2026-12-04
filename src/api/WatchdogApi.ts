@@ -10,7 +10,7 @@ import {
     WATCHDOG_STATE_ROUTE,
     WATCHDOG_STOP_ROUTE
 } from "../consts";
-import {sleep} from "decky-frontend-lib";
+import {sleep} from "@decky/ui";
 
 export interface CheckError {
     error: string;

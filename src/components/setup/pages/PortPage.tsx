@@ -1,26 +1,22 @@
-import {DialogBody, DialogButton, DialogControlsSection} from 'decky-frontend-lib';
+import {DialogBody, DialogButton, DialogControlsSection} from '@decky/ui';
 import {FunctionComponent, ReactNode, useEffect, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {CheckError, WatchdogApi} from "../../../api/WatchdogApi";
 import {Loader} from "../../Loader";
-import {SetSettingParams} from "../../settings/pages/SettingsPage";
-import {PLUGIN_API_SET_SETTING} from "../../../consts";
+import {setSetting} from "../../../api/PluginApi";
 import {GenericWizardError} from "../util/GenericWizardError";
 import Setting from "../../Setting";
 import {loadSettingsForWizardPage} from "../util/loadSettingsForWizardPage";
 import {Settings} from "../../../Settings";
 
-const PortPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, serverApi, setBackNavAllowed}) => {
+const PortPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBackNavAllowed}) => {
     const [error, setError] = useState<CheckError | true | null>(null);
     const [loading, setLoading] = useState(true);
     const [settings, setSettings] = useState<Settings | null>(null);
     setBackNavAllowed(false);
 
     const setAndContinue = async (port: number) => {
-        await serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-            setting: "port",
-            value: port,
-        })
+        await setSetting("port", port);
         // Progress to next page
         nextPage({});
     };
@@ -28,9 +24,9 @@ const PortPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, server
     useEffect(() => {
         if (error != null) {
             setLoading(true);
-            loadSettingsForWizardPage(setSettings, setLoading, serverApi);
+            loadSettingsForWizardPage(setSettings, setLoading);
         }
-    }, [serverApi, error]);
+    }, [error]);
 
     useEffect(() => {
         (async () => {

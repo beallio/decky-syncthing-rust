@@ -1,5 +1,5 @@
 import {FC} from "react";
-import {Focusable, ProgressBarItem, Spinner} from "decky-frontend-lib";
+import {Focusable, ProgressBarItem, Spinner} from "@decky/ui";
 
 interface LoaderProps {
     fullScreen?: boolean;

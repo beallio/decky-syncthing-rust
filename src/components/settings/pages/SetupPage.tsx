@@ -3,7 +3,7 @@ import {
     DialogControlsSection,
     Field,
     Router,
-} from "decky-frontend-lib";
+} from "@decky/ui";
 import {FC} from "react";
 import WithSuspense from "../../WithSuspense";
 import {FaWandMagic} from "react-icons/fa6";

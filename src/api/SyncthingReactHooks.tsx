@@ -223,7 +223,7 @@ export function useVersion(api: SyncthingApi, refreshToken?: any): [boolean, unk
 }
 
 const buildDevices = (configDevices: StConfigDevice[], statsDevices: Record<string, StStatsDevice>, justThisId?: string): Devices => {
-    const out = {};
+    const out: Devices = {};
     for (const config of configDevices) {
         if (config.deviceID != undefined && (!justThisId || justThisId == config.deviceID)) {
             const stats = statsDevices[config.deviceID] ?? {};
@@ -234,7 +234,7 @@ const buildDevices = (configDevices: StConfigDevice[], statsDevices: Record<stri
 }
 
 const buildFolders = async (api: SyncthingApi, configFolders: StConfigFolder[], statsFolders: Record<string, StStatsFolder>, justThisId?: string): Promise<Folders> => {
-    const out = {};
+    const out: Folders = {};
     const promisesStatus: Promise<[string, StDbStatus]>[] = [];
     for (const config of configFolders) {
         if (config.id != undefined && (!justThisId || justThisId == config.id)) {
@@ -245,7 +245,7 @@ const buildFolders = async (api: SyncthingApi, configFolders: StConfigFolder[], 
         }
     }
     const resultStatuses = (await Promise.all(promisesStatus));
-    const statuses = resultStatuses.reduce((acc, [id, status]) => {
+    const statuses = resultStatuses.reduce<Record<string, StDbStatus>>((acc, [id, status]) => {
         acc[id] = status;
         return acc;
     }, {});

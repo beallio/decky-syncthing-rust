@@ -9,8 +9,7 @@ import {
 	FocusableProps,
 	GamepadEvent,
 	GamepadButton,
-	ServerAPI,
-} from "decky-frontend-lib"
+} from "@decky/ui"
 import React, { useRef } from "react"
 
 const DEFAULTSCROLLSPEED = 50
@@ -42,7 +41,6 @@ export const Scrollable: ForwardRefExoticComponent<any> = React.forwardRef(
 interface ScrollAreaProps extends FocusableProps {
 	scrollable: React.RefObject<ScrollableElement>
 	scrollSpeed?: number
-	serverApi?: ServerAPI
 	noFocusRing?: boolean
 }
 

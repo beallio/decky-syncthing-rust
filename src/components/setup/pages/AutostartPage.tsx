@@ -1,15 +1,14 @@
-import {DialogBody, DialogButton, DialogControlsSection} from 'decky-frontend-lib';
+import {DialogBody, DialogButton, DialogControlsSection} from '@decky/ui';
 import {FunctionComponent, useCallback, useEffect, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import Setting from "../../Setting";
 import SettingDropdown from "../../SettingDropdown";
 import {Settings} from "../../../Settings";
-import {SetSettingParams} from "../../settings/pages/SettingsPage";
-import {PLUGIN_API_SET_SETTING} from "../../../consts";
+import {setSetting} from "../../../api/PluginApi";
 import {loadSettingsForWizardPage} from "../util/loadSettingsForWizardPage";
 import {Loader} from "../../Loader";
 
-const AutostartPage: FunctionComponent<SetupPageProps> = ({setBackNavAllowed, serverApi, nextPage}) => {
+const AutostartPage: FunctionComponent<SetupPageProps> = ({setBackNavAllowed, nextPage}) => {
     setBackNavAllowed(true);
 
     const [loading, setLoading] = useState(true);
@@ -19,14 +18,8 @@ const AutostartPage: FunctionComponent<SetupPageProps> = ({setBackNavAllowed, se
         (async () => {
             // Set settings
             let promises = [];
-            promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                setting: "autostart",
-                value: settings?.autostart ?? "no",
-            }));
-            promises.push(serverApi.callPluginMethod<SetSettingParams, void>(PLUGIN_API_SET_SETTING, {
-                setting: "keep_running_on_desktop",
-                value: settings?.keep_running_on_desktop ?? false,
-            }));
+            promises.push(setSetting("autostart", settings?.autostart ?? "no"));
+            promises.push(setSetting("keep_running_on_desktop", settings?.keep_running_on_desktop ?? false));
             await Promise.all(promises);
             // Progress to next page
             nextPage({});
@@ -35,8 +28,8 @@ const AutostartPage: FunctionComponent<SetupPageProps> = ({setBackNavAllowed, se
     }, [settings]);
 
     useEffect(() => {
-        loadSettingsForWizardPage(setSettings, setLoading, serverApi);
-    }, [serverApi]);
+        loadSettingsForWizardPage(setSettings, setLoading);
+    }, []);
 
     const onChange = (setting: string, value: any) => {
         let newSettings: Settings;

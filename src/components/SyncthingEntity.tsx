@@ -1,5 +1,5 @@
 import {FC, ReactNode} from "react";
-import {DialogButton} from "decky-frontend-lib";
+import {DialogButton} from "@decky/ui";
 
 interface SyncthingEntityProps {
     label: string | ReactNode;

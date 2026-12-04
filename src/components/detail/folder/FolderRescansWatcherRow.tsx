@@ -1,5 +1,5 @@
 import {FC} from "react";
-import {Field} from "decky-frontend-lib";
+import {Field} from "@decky/ui";
 import {
     Folder, FolderStatus, folderStatus
 } from "../../../api/SyncthingApi";

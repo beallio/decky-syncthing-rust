@@ -1,4 +1,4 @@
-import {DialogBody, DialogButton, DialogControlsSection, DialogControlsSectionHeader} from 'decky-frontend-lib';
+import {DialogBody, DialogButton, DialogControlsSection, DialogControlsSectionHeader} from '@decky/ui';
 import {FunctionComponent} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {FaBoxesStacked, FaBoxOpen, FaCircleQuestion, FaComputer, FaCube} from "react-icons/fa6";

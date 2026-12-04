@@ -1,15 +1,21 @@
 {
   "name": "decky-syncthing",
+  "type": "module",
   "version": "0.2.7",
   "description": "Plugin for managing Syncthing. Not officially affiliated with the Syncthing project.",
+  "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "build": "shx rm -rf dist && rollup -c",
-    "watch": "rollup -c -w",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "node scripts/build-frontend.mjs",
+    "watch": "node scripts/build-frontend.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "build:backend": "cargo build --manifest-path backend-rust/Cargo.toml --release --locked --target x86_64-unknown-linux-musl",
+    "build:watchdog": "cargo build --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --release --locked --target x86_64-unknown-linux-musl",
+    "package": "pnpm build && pnpm build:backend && pnpm build:watchdog && scripts/package.sh",
+    "test": "cargo test --manifest-path backend-rust/Cargo.toml --locked"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/theCapypara/steamdeck-decky-syncthing.git"
+    "url": "git+https://github.com/beallio/steamdeck-decky-syncthing.git"
   },
   "keywords": [
     "decky",
@@ -21,26 +27,18 @@
   "author": "Marco 'Capypara' Köpcke <hello@capypara.de>",
   "license": "GPL-3.0-or-later",
   "bugs": {
-    "url": "https://github.com/theCapypara/steamdeck-decky-syncthing/issues"
+    "url": "https://github.com/beallio/steamdeck-decky-syncthing/issues"
   },
-  "homepage": "https://github.com/theCapypara/steamdeck-decky-syncthing#readme",
+  "homepage": "https://github.com/beallio/steamdeck-decky-syncthing#readme",
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^21.1.0",
-    "@rollup/plugin-json": "^4.1.0",
-    "@rollup/plugin-node-resolve": "^13.3.0",
-    "@rollup/plugin-replace": "^4.0.0",
-    "@rollup/plugin-typescript": "^8.5.0",
-    "@types/react": "16.14.0",
-    "@types/webpack": "^5.28.5",
-    "rollup": "^2.79.1",
-    "rollup-plugin-import-assets": "^1.1.1",
-    "rollup-plugin-import-css": "^3.5.0",
-    "shx": "^0.3.4",
-    "tslib": "^2.6.2",
-    "typescript": "^4.9.5"
+    "@decky/ui": "^4.8.0",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.6.2"
   },
   "dependencies": {
-    "decky-frontend-lib": "^3.24.5",
+    "@decky/api": "^1.1.2",
     "react-icons": "^4.12.0"
   },
   "pnpm": {

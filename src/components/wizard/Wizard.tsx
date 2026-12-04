@@ -9,7 +9,7 @@ import React, {
     useRef,
     useState
 } from 'react';
-import {DialogHeader, Focusable, Navigation} from "decky-frontend-lib";
+import {DialogHeader, Focusable, Navigation} from "@decky/ui";
 import {WizardSidebarItem} from "./WizardSidebarItem";
 import DialogContent from "../DialogContent";
 
@@ -102,7 +102,7 @@ export const Wizard: WizardType = ({ pages, extraProps }) => {
     // Hack to make sure the dialog stays focused even when a page is switched. Drawback is that the
     // header is focusable even though it doesn't do anything.
     let headerRefStored: MutableRefObject<HTMLElement | null> = useRef(null);
-    let headerRef = useCallback(node => {
+    let headerRef = useCallback((node: HTMLElement | null) => {
         console.log("syncthing wizard init header");
         // due to rendering issues we need to wait just a bit.
         setTimeout(() => node?.focus(), 50);

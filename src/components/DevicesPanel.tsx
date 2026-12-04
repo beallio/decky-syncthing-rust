@@ -3,7 +3,7 @@ import {Device, SyncthingApi} from "../api/SyncthingApi";
 import {SyncthingEntity} from "./SyncthingEntity";
 import {Loader} from "./Loader";
 import {PanelErrorContent} from "./PanelErrorContent";
-import {PanelSectionRow, showModal} from "decky-frontend-lib";
+import {PanelSectionRow, showModal} from "@decky/ui";
 import {Identicon} from "./Identicon";
 import {FaPause} from "react-icons/fa";
 import {DeviceDetailsModal} from "./detail/DeviceDetailsModal";
@@ -25,7 +25,7 @@ export const DevicesPanel: FC<DevicesPanelProps> = ({api}) => {
         return (<PanelSectionRow><PanelErrorContent error={error}/></PanelSectionRow>);
     }
 
-    const deviceNames = {};
+    const deviceNames: Record<string, string> = {};
     for (const device of devices ? Object.values(devices) : []) {
         if (device.name) {
             deviceNames[device.deviceID!] = device.name;

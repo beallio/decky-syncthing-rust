@@ -1,6 +1,3 @@
-import {
-    ServerAPI,
-} from "decky-frontend-lib";
 import {FC} from "react";
 import WithSuspense from "../WithSuspense";
 import {Wizard} from "../wizard/Wizard";
@@ -20,14 +17,9 @@ export interface SetupPageProps {
     nextPage: (stateNextPage: any) => void;
     backPage: (stateNextPage: any) => void;
     setBackNavAllowed: (state: boolean) => void;
-    serverApi: ServerAPI;
 }
 
-interface SetupRouterProps {
-    serverApi: ServerAPI
-}
-
-export const SetupRouter: FC<SetupRouterProps> = ({ serverApi }) => {
+export const SetupRouter: FC = () => {
     const pages = [
         {
             title: "Welcome",
@@ -74,7 +66,7 @@ export const SetupRouter: FC<SetupRouterProps> = ({ serverApi }) => {
     return (
         <WithSuspense route={true}>
             <style>{style}</style>
-            <Wizard pages={pages} extraProps={{serverApi}}/>
+            <Wizard pages={pages} extraProps={{}}/>
         </WithSuspense>
     )
 
