@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 name="steamdeck-decky-syncthing"
+plugin_dir="decky-syncthing"
 version="$(node -p 'require("./package.json").version')"
 
 target_dir_for() {
@@ -31,13 +32,13 @@ done
 
 stage="$(mktemp -d "${TMPDIR:-/var/tmp}/$name.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/$name/bin" "$stage/$name/dist" out
-cp plugin.json package.json main.py LICENSE README.md "$stage/$name/"
-cp dist/index.js "$stage/$name/dist/"
-install -m 0755 "$backend" "$stage/$name/bin/backend"
-install -m 0755 "$watchdog" "$stage/$name/bin/decky-syncthing-watchdog"
+mkdir -p "$stage/$plugin_dir/bin" "$stage/$plugin_dir/dist" out
+cp plugin.json package.json main.py LICENSE README.md "$stage/$plugin_dir/"
+cp dist/index.js "$stage/$plugin_dir/dist/"
+install -m 0755 "$backend" "$stage/$plugin_dir/bin/backend"
+install -m 0755 "$watchdog" "$stage/$plugin_dir/bin/decky-syncthing-watchdog"
 
 zip_path="out/${name}-${version}.zip"
 rm -f "$zip_path"
-(cd "$stage" && zip -qrX "$OLDPWD/$zip_path" "$name")
+(cd "$stage" && zip -qrX "$OLDPWD/$zip_path" "$plugin_dir")
 echo "package: $zip_path"

@@ -81,6 +81,6 @@ To cut a release:
 
 1. Set `version` to `X.Y.Z-rust.N` (or `X.Y.Z-rust.N-rc.M`) in `package.json` and `backend-rust/Cargo.toml`, and update `backend-rust/Cargo.lock` (`./run.sh cargo update -p decky-syncthing-backend --offline --manifest-path backend-rust/Cargo.toml`).
 2. Run `./run.sh scripts/quality-gates` and commit the version bump.
-3. Push `main`, create an annotated tag `v<version>` whose message holds the release notes, and push the tag (`git push origin v<version>`). The GitHub Actions `Builder` workflow builds the static musl binaries, validates tag/version parity, packages `steamdeck-decky-syncthing-<version>.zip`, and publishes the GitHub Release (marked pre-release automatically for `*-rc.*`).
+3. Push `main`, create an annotated tag (`git tag -a --cleanup=verbatim v<version>`) whose message holds the release notes, and push the tag (`git push origin v<version>`). The GitHub Actions `Builder` workflow builds the static musl binaries, validates tag/version parity, packages `steamdeck-decky-syncthing-<version>.zip`, and publishes the GitHub Release (marked pre-release automatically for `*-rc.*`).
 
 
