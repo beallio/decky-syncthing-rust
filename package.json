@@ -1,7 +1,7 @@
 {
   "name": "decky-syncthing",
   "type": "module",
-  "version": "0.2.7-rust.1-rc.1",
+  "version": "0.2.7-rust.1-rc.2",
   "description": "Plugin for managing Syncthing. Not officially affiliated with the Syncthing project.",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
@@ -9,7 +9,7 @@
     "watch": "node scripts/build-frontend.mjs --watch",
     "typecheck": "tsc --noEmit",
     "build:backend": "cargo build --manifest-path backend-rust/Cargo.toml --release --locked --target x86_64-unknown-linux-musl",
-    "build:watchdog": "cargo build --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --release --locked --target x86_64-unknown-linux-musl",
+    "build:watchdog": "CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_STRIP=true cargo build --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --release --locked --target x86_64-unknown-linux-musl",
     "package": "pnpm build && pnpm build:backend && pnpm build:watchdog && scripts/package.sh",
     "test": "cargo test --manifest-path backend-rust/Cargo.toml --locked"
   },
