@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-04",
+  "task_objective": "Prototype, benchmark, review (via omp gpt-6.1-sol high), harden, and release watchdog and frontend performance optimizations in v0.2.7-rust.1-rc.3.",
+  "files_modified": [
+    "backend/decky-syncthing-watchdog/Cargo.toml",
+    "backend/decky-syncthing-watchdog/Cargo.lock",
+    "backend/decky-syncthing-watchdog/src/lib.rs",
+    "backend/decky-syncthing-watchdog/src/main.rs",
+    "backend/decky-syncthing-watchdog/src/pid_lock.rs",
+    "backend/decky-syncthing-watchdog/src/logging.rs",
+    "backend/decky-syncthing-watchdog/src/panic_util.rs",
+    "backend/decky-syncthing-watchdog/src/watch_gamescope.rs",
+    "backend/decky-syncthing-watchdog/src/service.rs",
+    "backend/decky-syncthing-watchdog/src/checks.rs",
+    "backend/decky-syncthing-watchdog/src/util.rs",
+    "backend/decky-syncthing-watchdog/src/proxy.rs",
+    "backend/decky-syncthing-watchdog/examples/systemd_client.rs",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs",
+    "backend-rust/src/lib.rs",
+    "backend-rust/Cargo.toml",
+    "backend-rust/Cargo.lock",
+    "src/components/QuickAccess.tsx",
+    "package.json",
+    "scripts/quality-gates",
+    ".github/workflows/push.yml",
+    "docs/plans/watchdog-and-frontend-perf.md"
+  ],
+  "tests_added": [
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::pid_lock_prevents_duplicate_and_writes_pid",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::pid_lock_defers_to_live_legacy_watchdog_without_overwriting_pid",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::cmdline_is_gamescope_matches_nul_separated_args",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::rolling_file_writer_rotates_within_window",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::rolling_file_writer_preserves_active_log_when_rotation_fails",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::extract_gui_config_handles_entities_comments_and_malformed_xml",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::dbus_error_classification_separates_transport_from_missing_unit",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::find_in_path_checks_effective_execute_permission_and_returns_absolute_path",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::home_dir_from_passwd_is_thread_safe",
+    "backend/decky-syncthing-watchdog/tests/watchdog_tests.rs::gamescope_state_machine_retries_failed_actions_and_handles_live_autostart_toggle"
+  ],
+  "design_decisions": [
+    "Replaced sysinfo/rayon with direct /proc/<pid>/cmdline scanning and flock(LOCK_EX|LOCK_NB) with legacy-watchdog /proc/<pid>/exe fallback for hot-upgrade safety.",
+    "Switched zbus/systemd-zbus to tokio-only runtime and cached Session/System D-Bus connections with transport-error invalidation across all operations and read-only get_state retry.",
+    "Replaced log4rs, backtrace, sxd-document/sxd-xpath, homedir, and which with fail-safe rolling file logging, std::backtrace, zero-dep roxmltree, thread-safe getpwuid_r, and access(X_OK)+canonicalize PATH lookup.",
+    "Added explicit GamescopeState state machine to retry failed start/stop calls and handle live autostart toggles.",
+    "Parallelized QuickAccess.tsx reloadState(), memoized SyncthingApi, and eliminated the render-loop retry on error."
+  ],
+  "results": {
+    "tests": "6/6 backend-rust + 10/10 decky-syncthing-watchdog tests passed; clippy -D warnings and tsc --noEmit passed",
+    "binary_and_zip": "watchdog 4.33 MB static musl; packaged ZIP 2.5 MB (down from 4.5 MB in rc.1 and 4.1 MB in upstream v0.2.7)",
+    "vm_benchmark": "cold watchdog start 160 ms -> 6.6 ms (24x); GET /__decky-watchdog/state median 0.46 ms -> 0.21 ms (2.2x); idle threads 6 -> 1; open FDs 46 -> 13; combined PSS 4.0-5.9 MiB vs 22.5 MiB upstream; hot-upgrade from rc.2 verified clean."
+  }
+}

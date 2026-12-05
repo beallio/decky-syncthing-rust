@@ -61,11 +61,14 @@ jobs:
           backend-rust
           backend/decky-syncthing-watchdog
 
-    - name: Check native backend & metadata parity
+    - name: Check native backend, watchdog & metadata parity
       run: |
         cargo fmt --manifest-path backend-rust/Cargo.toml --check
         cargo clippy --manifest-path backend-rust/Cargo.toml --locked --all-targets -- -D warnings
         cargo test --manifest-path backend-rust/Cargo.toml --locked
+        cargo fmt --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --check
+        cargo clippy --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --locked --all-targets -- -D warnings
+        cargo test --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --locked
 
         metadata="$(cargo metadata --manifest-path backend-rust/Cargo.toml --format-version 1 --locked)"
         package_field() {
@@ -90,8 +93,7 @@ jobs:
     - name: Build static musl binaries
       run: |
         cargo build --manifest-path backend-rust/Cargo.toml --release --locked --target x86_64-unknown-linux-musl
-        CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_STRIP=true \
-          cargo build --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --release --locked --target x86_64-unknown-linux-musl
+        cargo build --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --release --locked --target x86_64-unknown-linux-musl
         mkdir -p ci-bin
         install -m 0755 backend-rust/target/x86_64-unknown-linux-musl/release/backend ci-bin/backend
         install -m 0755 backend/decky-syncthing-watchdog/target/x86_64-unknown-linux-musl/release/decky-syncthing-watchdog ci-bin/decky-syncthing-watchdog
