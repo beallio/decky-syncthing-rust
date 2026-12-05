@@ -21,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "decky-syncthing-backend"
-version = "0.2.7-rust.1-rc.4"
+version = "0.2.7-rust.1"
 dependencies = [
  "decky-plugin",
  "libc",

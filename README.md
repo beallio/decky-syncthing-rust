@@ -25,7 +25,7 @@ Compared with the standard Syncthing plugin `v0.2.7`:
 
 ## Performance
 
-Measured on a SteamOS virtual machine (`steamdeck-vm`) running [beallio's Decky Loader fork](https://github.com/beallio/decky-loader), comparing the official Decky Store `v0.2.7` package against this fork (`v0.2.7-rust.1-rc.3`):
+Measured on a SteamOS virtual machine (`steamdeck-vm`) running [beallio's Decky Loader fork](https://github.com/beallio/decky-loader), comparing the official Decky Store `v0.2.7` package against this fork (`v0.2.7-rust.1`):
 
 | What we measured | Official `v0.2.7` | This fork |
 | --- | ---: | ---: |

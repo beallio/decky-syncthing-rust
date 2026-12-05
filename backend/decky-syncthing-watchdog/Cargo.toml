@@ -1,6 +1,6 @@
 [package]
 name = "decky-syncthing-watchdog"
-version = "0.2.7-rust.1-rc.4"
+version = "0.2.7-rust.1"
 edition = "2024"
 
 [dependencies]
