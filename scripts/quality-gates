@@ -15,8 +15,16 @@ package_field() {
   node -p "JSON.parse(require('fs').readFileSync(0)).packages.find(p => p.name === '$1').$2" <<<"$metadata"
 }
 
-if [[ "$(package_field decky-syncthing-backend version)" != "$(node -p 'require("./package.json").version')" ]]; then
-  echo "quality-gates: backend-rust/Cargo.toml version differs from package.json" >&2
+pkg_version="$(node -p 'require("./package.json").version')"
+cargo_version="$(package_field decky-syncthing-backend version)"
+
+if [[ ! "$pkg_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rust\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+  echo "quality-gates: package.json version '$pkg_version' must match X.Y.Z-rust.N or X.Y.Z-rust.N-rc.M" >&2
+  exit 1
+fi
+
+if [[ "$cargo_version" != "$pkg_version" ]]; then
+  echo "quality-gates: backend-rust/Cargo.toml version ($cargo_version) differs from package.json ($pkg_version)" >&2
   exit 1
 fi
 

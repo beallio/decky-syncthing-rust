@@ -1,0 +1,185 @@
+name: Builder
+
+on: ["push", "pull_request", "workflow_dispatch"]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-24.04
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6.1.0
+
+    - name: Set up NodeJS 24
+      uses: actions/setup-node@v7.1.0
+      with:
+        node-version: 24
+        cache: pnpm
+
+    - name: Install JS dependencies
+      run: pnpm install --frozen-lockfile
+
+    - name: Typecheck & build frontend
+      run: |
+        pnpm run typecheck
+        pnpm run build
+
+    - name: Upload frontend
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: frontend
+        path: dist/index.js
+        if-no-files-found: error
+
+  backend:
+    name: Check and build Rust binaries
+    runs-on: ubuntu-24.04
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+
+    # ring in decky-syncthing-watchdog compiles C code for the musl target.
+    - name: Install musl tools
+      run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+    # Installs the toolchain, components, and target pinned in rust-toolchain.toml.
+    - name: Install Rust toolchain
+      run: rustup toolchain install
+
+    - name: Restore Rust cache
+      uses: Swatinem/rust-cache@v2.9.2
+      with:
+        workspaces: |
+          backend-rust
+          backend/decky-syncthing-watchdog
+
+    - name: Check native backend & metadata parity
+      run: |
+        cargo fmt --manifest-path backend-rust/Cargo.toml --check
+        cargo clippy --manifest-path backend-rust/Cargo.toml --locked --all-targets -- -D warnings
+        cargo test --manifest-path backend-rust/Cargo.toml --locked
+
+        metadata="$(cargo metadata --manifest-path backend-rust/Cargo.toml --format-version 1 --locked)"
+        package_field() {
+          node -p "JSON.parse(require('fs').readFileSync(0)).packages.find(p => p.name === '$1').$2" <<<"$metadata"
+        }
+        pkg_version="$(node -p 'require("./package.json").version')"
+        cargo_version="$(package_field decky-syncthing-backend version)"
+        if [[ ! "$pkg_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rust\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+          echo "package.json version '$pkg_version' must match X.Y.Z-rust.N or X.Y.Z-rust.N-rc.M" >&2
+          exit 1
+        fi
+        if [[ "$cargo_version" != "$pkg_version" ]]; then
+          echo "backend-rust/Cargo.toml version ($cargo_version) differs from package.json ($pkg_version)" >&2
+          exit 1
+        fi
+        sdk_manifest="$(package_field decky-plugin manifest_path)"
+        if ! cmp -s main.py "$(dirname "$sdk_manifest")/shim/main.py"; then
+          echo "main.py differs from the pinned decky-plugin shim" >&2
+          exit 1
+        fi
+
+    - name: Build static musl binaries
+      run: |
+        cargo build --manifest-path backend-rust/Cargo.toml --release --locked --target x86_64-unknown-linux-musl
+        cargo build --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --release --locked --target x86_64-unknown-linux-musl
+        mkdir -p ci-bin
+        install -m 0755 backend-rust/target/x86_64-unknown-linux-musl/release/backend ci-bin/backend
+        install -m 0755 backend/decky-syncthing-watchdog/target/x86_64-unknown-linux-musl/release/decky-syncthing-watchdog ci-bin/decky-syncthing-watchdog
+        for bin in ci-bin/backend ci-bin/decky-syncthing-watchdog; do
+          if readelf -l "$bin" | grep -q INTERP; then
+            echo "$bin is dynamically linked" >&2
+            exit 1
+          fi
+        done
+
+    - name: Upload binaries
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: binaries
+        path: ci-bin/*
+        if-no-files-found: error
+
+  package:
+    name: Package steamdeck-decky-syncthing for Decky
+    needs: [frontend, backend]
+    runs-on: ubuntu-24.04
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+
+    - name: Download frontend
+      uses: actions/download-artifact@v8.0.2
+      with:
+        name: frontend
+        path: dist
+
+    - name: Download binaries
+      uses: actions/download-artifact@v8.0.2
+      with:
+        name: binaries
+        path: bin
+
+    - name: Package release
+      run: |
+        version="$(node -p "require('./package.json').version")"
+        if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+          echo "Release tag $GITHUB_REF_NAME must match package.json version v$version" >&2
+          exit 1
+        fi
+        mkdir -p upload/steamdeck-decky-syncthing/bin upload/steamdeck-decky-syncthing/dist
+        cp plugin.json package.json main.py LICENSE README.md upload/steamdeck-decky-syncthing/
+        cp dist/index.js upload/steamdeck-decky-syncthing/dist/
+        install -m 0755 bin/backend upload/steamdeck-decky-syncthing/bin/backend
+        install -m 0755 bin/decky-syncthing-watchdog upload/steamdeck-decky-syncthing/bin/decky-syncthing-watchdog
+        (cd upload && zip -qrX "../steamdeck-decky-syncthing-$version.zip" steamdeck-decky-syncthing)
+
+    - name: Upload package artifact
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: steamdeck-decky-syncthing-Decky
+        path: steamdeck-decky-syncthing-*.zip
+        if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout release tag
+      uses: actions/checkout@v7.0.1
+      with:
+        fetch-depth: 0
+
+    - name: Download release assets
+      uses: actions/download-artifact@v8.0.2
+      with:
+        name: steamdeck-decky-syncthing-Decky
+        path: release-assets
+
+    - name: Publish release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        git for-each-ref --format='%(contents)' "$GITHUB_REF" > release-notes.md
+        prerelease=()
+        if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
+          prerelease=(--prerelease)
+        fi
+        gh release create "$GITHUB_REF_NAME" release-assets/* \
+          --verify-tag --title "Syncthing $GITHUB_REF_NAME" \
+          --notes-file release-notes.md "${prerelease[@]}"
