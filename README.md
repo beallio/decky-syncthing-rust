@@ -2,7 +2,7 @@
 
 A [Decky](https://decky.xyz/) plugin to start, stop, and check [Syncthing](https://syncthing.net/) from the Quick Access panel on your Steam Deck.
 
-It can manage an existing Syncthing systemd service or set one up automatically for a Syncthing Flatpak (such as Syncthing GTK from Discover). An installation wizard walks through setup, shows basic sync stats, lets you open the Syncthing web UI (even with self-signed HTTPS or basic auth enabled), and can start Syncthing automatically at boot or when entering Gaming Mode.
+It can manage an existing Syncthing systemd service or set one up automatically for a Syncthing Flatpak (such as SyncThingy, Syncthing Tray, or Syncthing GTK from Discover). An installation wizard walks through setup, shows basic sync stats, lets you open the Syncthing web UI (even with self-signed HTTPS or basic auth enabled), and can start Syncthing automatically at boot or when entering Gaming Mode.
 
 This fork replaces the plugin's Python backend with a native Rust program and streamlines its background watchdog service. It works with both [beallio's Decky Loader fork](https://github.com/beallio/decky-loader) and the standard Decky Loader. The fork runs the native program directly; the standard Decky Loader starts it through a small Python file (`main.py`) included in the package.
 
@@ -44,18 +44,36 @@ These numbers come from a virtual machine without active file syncing. Results o
 
 ## Setup Instructions
 
-### Using Syncthing GTK Flatpak (Recommended)
+### Using SyncThingy Flatpak (Recommended on SteamOS)
 
-- Install the Syncthing GTK Flatpak: https://flathub.org/apps/me.kozec.syncthingtk
+SyncThingy installs Syncthing as a Flatpak with its own systemd user service, which survives SteamOS updates cleanly.
+
+- In Desktop Mode, install **SyncThingy** from Discover (https://flathub.org/apps/com.github.zocker_160.SyncThingy)
+- Launch SyncThingy once and enable its background service (`syncthingy.service`)
+- Switch back to Gaming Mode and open the Decky Syncthing plugin
+- In the setup wizard, select `Installed via "Syncthingy"`
+- Everything should auto-populate — follow the rest of the wizard
+
+### Using Syncthing Tray Flatpak
+
+- In Desktop Mode, install **Syncthing Tray** from Discover (https://flathub.org/apps/io.github.martchus.syncthingtray)
+- Launch it once so Syncthing generates its initial config, then stop Syncthing and quit the tray app
+- Switch back to Gaming Mode and open the Decky Syncthing plugin
+- In the setup wizard, select `Installed via the "Syncthing Tray" Flatpak`
+- Everything should auto-populate — follow the rest of the wizard
+
+### Using Syncthing GTK Flatpak
+
+- In Desktop Mode, install **Syncthing GTK** from Discover (https://flathub.org/apps/me.kozec.syncthingtk)
 - Launch Syncthing GTK
 - **(Very important)** Stop Syncthing and quit Syncthing GTK:
-  - Right click on the tray icon and hit "Stop Syncthing"
+  - Right-click on the tray icon and hit "Stop Syncthing"
   - Hit "Quit" on the "Syncthing has been shut down" popup
 - Switch back to Gaming Mode and open the Decky Syncthing plugin
 - In the setup wizard, select `Installed via the "Syncthing GTK" Flatpak`
 - Everything should auto-populate — follow the rest of the wizard
 
-**Note:** If the web interface fails to load, try setting the Port to `8081`.
+**Note:** If the web interface fails to load, check the port configured in Syncthing's web UI settings (default is `8384`).
 
 ### Installing Syncthing as Systemd (via Pacman)
 
@@ -65,7 +83,7 @@ These numbers come from a virtual machine without active file syncing. Results o
 - Follow the Arch Wiki above to do the initial setup
 - Stop the Syncthing process
 - Switch back to Gaming Mode and open the Decky Syncthing plugin
-- In the setup wizard, select `Installed directly on the System`
+- In the setup wizard, select `Installed directly on the System via user service`
 - Everything should auto-populate — follow the rest of the wizard
 
 ## Development & Releases
