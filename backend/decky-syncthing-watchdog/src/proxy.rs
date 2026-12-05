@@ -33,7 +33,7 @@ pub async fn handle_proxy(
     if !settings_lock.basic_auth_user.is_empty() {
         let raw_auth_header = format!(
             "{}:{}",
-            &settings_lock.basic_auth_user, settings_lock.basic_auth_pass
+            settings_lock.basic_auth_user, settings_lock.basic_auth_pass
         );
         auth_header = Some(base64::engine::general_purpose::STANDARD.encode(raw_auth_header));
     }
@@ -47,13 +47,13 @@ pub async fn handle_proxy(
                 .path_and_query(uri.path_and_query().unwrap().clone())
                 .build()
                 .unwrap();
-            if let Some(auth_header) = auth_header {
-                if !req.headers().contains_key(AUTHORIZATION) {
-                    req.headers_mut().insert(
-                        AUTHORIZATION,
-                        format!("Basic {auth_header}").parse().unwrap(),
-                    );
-                }
+            if let Some(auth_header) = auth_header
+                && !req.headers().contains_key(AUTHORIZATION)
+            {
+                req.headers_mut().insert(
+                    AUTHORIZATION,
+                    format!("Basic {auth_header}").parse().unwrap(),
+                );
             }
             match REVERSE_CLIENT.call(client_ip, &backend_uri, req).await {
                 Ok(response) => Ok(response),

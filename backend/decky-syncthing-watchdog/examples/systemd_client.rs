@@ -1,18 +1,7 @@
 use decky_syncthing_watchdog::service::systemctl::{SessionType, Systemctl};
-use log::LevelFilter;
-use log4rs::Config;
-use log4rs::append::console::{ConsoleAppender, Target};
-use log4rs::config::{Appender, Root};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> anyhow::Result<()> {
-    let stderr = ConsoleAppender::builder().target(Target::Stderr).build();
-    let config = Config::builder()
-        .appender(Appender::builder().build("stderr", Box::new(stderr)))
-        .build(Root::builder().appender("stderr").build(LevelFilter::Debug))?;
-
-    log4rs::init_config(config)?;
-
     let client = Systemctl::new(SessionType::Session).await?;
 
     println!("daemon reload:    {:?}", client.daemon_reload().await);

@@ -3,7 +3,7 @@
 //! If not in Flatpak mode: Uninstalls it (if exists) and controls the configured service.
 
 use crate::settings::{Autostart, Mode, Settings};
-use homedir::my_home;
+use crate::util::{find_in_path, home_dir};
 use log::{debug, info, warn};
 use std::io;
 use std::path::PathBuf;
@@ -12,19 +12,14 @@ use std::time::Duration;
 use tokio::fs;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
-use which::which;
 
 pub use systemctl::State as SyncthingState;
-use systemctl::{SessionType, Systemctl};
+use systemctl::{SessionType, Systemctl, invalidate_if_transport_error};
 
 static LAST_START: LazyLock<Mutex<Option<Instant>>> = LazyLock::new(Default::default);
-static WHICH_FLATPAK: LazyLock<Result<PathBuf, which::Error>> = LazyLock::new(|| which("flatpak"));
-static SERVICE_DIR: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
-    my_home()
-        .transpose()
-        .and_then(|x| x.ok())
-        .map(|h| h.join(".config").join("systemd").join("user"))
-});
+static WHICH_FLATPAK: LazyLock<Option<PathBuf>> = LazyLock::new(|| find_in_path("flatpak"));
+static SERVICE_DIR: LazyLock<Option<PathBuf>> =
+    LazyLock::new(|| home_dir().map(|h| h.join(".config").join("systemd").join("user")));
 
 pub type ServiceError = anyhow::Error;
 
@@ -69,40 +64,51 @@ pub async fn init_service(settings: &Settings) -> Result<(), ServiceError> {
     let systemctl_user = Systemctl::new(SessionType::Session).await?;
     match &service_type {
         ServiceType::Managed => {
-            // Create/Update the managed service.
-            debug!("Create managed service service");
+            debug!("Create managed service");
             create_managed_service(
                 managed_service_name,
                 &settings.flatpak_name,
                 &settings.flatpak_binary,
             )
             .await?;
-            systemctl_user.daemon_reload().await?;
-            // Enable or disable the managed service based on autostart settings.
-            match settings.autostart {
+            if let Err(err) = systemctl_user.daemon_reload().await {
+                invalidate_if_transport_error(SessionType::Session, &err).await;
+                return Err(err);
+            }
+            let res = match settings.autostart {
                 Autostart::Boot => {
                     debug!("Enable service {managed_service_name}");
-                    systemctl_user.enable(managed_service_name).await?;
+                    systemctl_user.enable(managed_service_name).await
                 }
                 _ => {
-                    // if mode is gamescope, this process will start it manually.
                     debug!("Disable service {managed_service_name}");
-                    systemctl_user.disable(managed_service_name).await?;
+                    systemctl_user.disable(managed_service_name).await
                 }
+            };
+            if let Err(err) = res {
+                invalidate_if_transport_error(SessionType::Session, &err).await;
+                return Err(err);
             }
         }
         ServiceType::External { name, user_service } => {
-            // Disable & delete the managed service.
             if service_exists_in_config(managed_service_name).await? {
                 debug!("Disable and delete managed service");
-                systemctl_user.disable(managed_service_name).await.ok();
+                if let Err(err) = systemctl_user.disable(managed_service_name).await {
+                    invalidate_if_transport_error(SessionType::Session, &err).await;
+                }
 
                 let r = delete_managed_service(managed_service_name).await;
-                if r.is_ok() {
-                    systemctl_user.daemon_reload().await.ok();
+                if r.is_ok()
+                    && let Err(err) = systemctl_user.daemon_reload().await
+                {
+                    invalidate_if_transport_error(SessionType::Session, &err).await;
                 }
             }
-            // Enable or disable the external service based on autostart settings.
+            let target_session = if *user_service {
+                SessionType::Session
+            } else {
+                SessionType::System
+            };
             let systemctl_client = match *user_service {
                 true => systemctl_user,
                 false => Systemctl::new(SessionType::System).await?,
@@ -111,6 +117,7 @@ pub async fn init_service(settings: &Settings) -> Result<(), ServiceError> {
                 Autostart::Boot => {
                     debug!("Enable service {name}");
                     if let Err(e) = systemctl_client.enable(name).await {
+                        invalidate_if_transport_error(target_session, &e).await;
                         warn!(
                             "failed to enable external service via systemd. Autostart will not work: {e:?}"
                         );
@@ -119,6 +126,7 @@ pub async fn init_service(settings: &Settings) -> Result<(), ServiceError> {
                 _ => {
                     debug!("Disable service {name}");
                     if let Err(e) = systemctl_client.disable(name).await {
+                        invalidate_if_transport_error(target_session, &e).await;
                         warn!(
                             "failed to disable external service via systemd. Service will still autostart: {e:?}"
                         );
@@ -135,12 +143,27 @@ pub async fn get_state(settings: &Settings) -> Result<SyncthingState, ServiceErr
     debug!("get_state");
     let service_type = ServiceType::get_for(settings);
     let (service_name, is_user_service) = service_type.systemd_unit();
-    let systemctl_client = match is_user_service {
-        true => Systemctl::new(SessionType::Session),
-        false => Systemctl::new(SessionType::System),
+    let session = if is_user_service {
+        SessionType::Session
+    } else {
+        SessionType::System
+    };
+    let systemctl_client = Systemctl::new(session).await?;
+    match systemctl_client.state(service_name).await {
+        Ok(state) => Ok(state),
+        Err(err) => {
+            if invalidate_if_transport_error(session, &err).await {
+                let retry_client = Systemctl::new(session).await.map_err(|_| err)?;
+                let retry_res = retry_client.state(service_name).await;
+                if let Err(ref retry_err) = retry_res {
+                    invalidate_if_transport_error(session, retry_err).await;
+                }
+                retry_res
+            } else {
+                Err(err)
+            }
+        }
     }
-    .await?;
-    systemctl_client.state(service_name).await
 }
 
 pub async fn start_service(settings: &Settings) -> Result<(), ServiceError> {
@@ -151,14 +174,18 @@ pub async fn start_service(settings: &Settings) -> Result<(), ServiceError> {
     debug!("start_service");
     let service_type = ServiceType::get_for(settings);
     let (service_name, is_user_service) = service_type.systemd_unit();
-    let systemctl_client = match is_user_service {
-        true => Systemctl::new(SessionType::Session),
-        false => Systemctl::new(SessionType::System),
-    }
-    .await?;
+    let session = if is_user_service {
+        SessionType::Session
+    } else {
+        SessionType::System
+    };
+    let systemctl_client = Systemctl::new(session).await?;
     let r = systemctl_client.start(service_name).await;
-    if r.is_ok() {
-        *LAST_START.lock().await = Some(Instant::now());
+    match &r {
+        Ok(()) => *LAST_START.lock().await = Some(Instant::now()),
+        Err(err) => {
+            invalidate_if_transport_error(session, err).await;
+        }
     }
     r
 }
@@ -171,12 +198,17 @@ pub async fn stop_service(settings: &Settings) -> Result<(), ServiceError> {
     debug!("stop_service");
     let service_type = ServiceType::get_for(settings);
     let (service_name, is_user_service) = service_type.systemd_unit();
-    let systemctl_client = match is_user_service {
-        true => Systemctl::new(SessionType::Session),
-        false => Systemctl::new(SessionType::System),
+    let session = if is_user_service {
+        SessionType::Session
+    } else {
+        SessionType::System
+    };
+    let systemctl_client = Systemctl::new(session).await?;
+    let r = systemctl_client.stop(service_name).await;
+    if let Err(ref err) = r {
+        invalidate_if_transport_error(session, err).await;
     }
-    .await?;
-    systemctl_client.stop(service_name).await
+    r
 }
 
 pub async fn last_start_ago() -> Duration {
@@ -204,9 +236,9 @@ async fn create_managed_service(
     fs::create_dir_all(path.parent().unwrap()).await?;
     let flatpak_cmd = WHICH_FLATPAK
         .as_ref()
-        .map_err(|e| io::Error::other(*e))?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "flatpak binary not found"))?
         .to_str()
-        .unwrap();
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid flatpak path"))?;
     fs::write(
         path,
         format!(
@@ -214,14 +246,13 @@ async fn create_managed_service(
 Description=Decky managed Syncthing starter - Open Source Continuous File Synchronization
 
 [Service]
-ExecStart={} run --die-with-parent --command={} {} --no-browser --no-restart
+ExecStart={flatpak_cmd} run --die-with-parent --command={flatpak_exec} {flatpak} --no-browser --no-restart
 Restart=on-failure
 SuccessExitStatus=3 4
 RestartForceExitStatus=3 4
 
 [Install]
-WantedBy=default.target",
-            flatpak_cmd, flatpak_exec, flatpak
+WantedBy=default.target"
         ),
     )
     .await
@@ -236,28 +267,108 @@ async fn service_exists_in_config(unit: &str) -> Result<bool, io::Error> {
 }
 
 pub mod systemctl {
+    use std::sync::LazyLock;
+
     use anyhow::anyhow;
     use log::{debug, error};
     use systemd_zbus::{ActiveState, JobRemovedArgs, ManagerProxy, Mode, ServiceProxy, UnitProxy};
+    use tokio::sync::Mutex;
     use zbus::export::ordered_stream::OrderedStreamExt;
     use zbus::zvariant::OwnedObjectPath;
 
+    static SESSION_CONN: LazyLock<Mutex<Option<zbus::Connection>>> =
+        LazyLock::new(Default::default);
+    static SYSTEM_CONN: LazyLock<Mutex<Option<zbus::Connection>>> = LazyLock::new(Default::default);
+
+    #[derive(Debug, Clone, Copy)]
     pub enum SessionType {
         Session,
         System,
+    }
+
+    pub fn is_missing_unit_error(err: &zbus::Error) -> bool {
+        match err {
+            zbus::Error::MethodError(name, _, _) => matches!(
+                name.as_str(),
+                "org.freedesktop.systemd1.NoSuchUnit"
+                    | "org.freedesktop.systemd1.LoadFailed"
+                    | "org.freedesktop.DBus.Error.InvalidArgs"
+            ),
+            zbus::Error::FDO(fdo) => matches!(fdo.as_ref(), zbus::fdo::Error::InvalidArgs(_)),
+            _ => false,
+        }
+    }
+
+    pub fn is_transport_error(err: &zbus::Error) -> bool {
+        match err {
+            zbus::Error::InputOutput(_)
+            | zbus::Error::Handshake(_)
+            | zbus::Error::InvalidReply
+            | zbus::Error::Failure(_) => true,
+            zbus::Error::FDO(fdo) => matches!(fdo.as_ref(), zbus::fdo::Error::Disconnected(_)),
+            _ => false,
+        }
+    }
+
+    pub async fn invalidate_cached_connection(session_type: SessionType) {
+        let slot = match session_type {
+            SessionType::Session => &*SESSION_CONN,
+            SessionType::System => &*SYSTEM_CONN,
+        };
+        *slot.lock().await = None;
+    }
+
+    pub async fn invalidate_if_transport_error(
+        session_type: SessionType,
+        err: &anyhow::Error,
+    ) -> bool {
+        let should_invalidate = err
+            .downcast_ref::<zbus::Error>()
+            .is_some_and(is_transport_error);
+        if should_invalidate {
+            invalidate_cached_connection(session_type).await;
+        }
+        should_invalidate
+    }
+
+    async fn get_connection(session_type: SessionType) -> zbus::Result<(zbus::Connection, bool)> {
+        let slot = match session_type {
+            SessionType::Session => &*SESSION_CONN,
+            SessionType::System => &*SYSTEM_CONN,
+        };
+        let mut guard = slot.lock().await;
+        if let Some(conn) = guard.as_ref() {
+            return Ok((conn.clone(), true));
+        }
+        debug!("systemd: establishing cached D-Bus connection");
+        let conn = match session_type {
+            SessionType::Session => zbus::Connection::session().await,
+            SessionType::System => zbus::Connection::system().await,
+        }?;
+        *guard = Some(conn.clone());
+        Ok((conn, false))
     }
 
     pub struct Systemctl<'a>(zbus::Connection, ManagerProxy<'a>);
 
     impl Systemctl<'_> {
         pub async fn new(session_type: SessionType) -> anyhow::Result<Self> {
-            debug!("systemd: creating session");
-            let conn = match session_type {
-                SessionType::Session => zbus::Connection::session().await,
-                SessionType::System => zbus::Connection::system().await,
-            }?;
-            let proxy = ManagerProxy::new(&conn).await?;
-            Ok(Self(conn, proxy))
+            let (conn, was_cached) = get_connection(session_type).await?;
+            match ManagerProxy::new(&conn).await {
+                Ok(proxy) => Ok(Self(conn, proxy)),
+                Err(err) if was_cached && is_transport_error(&err) => {
+                    invalidate_cached_connection(session_type).await;
+                    let (fresh_conn, _) = get_connection(session_type).await?;
+                    let proxy = ManagerProxy::new(&fresh_conn).await?;
+                    Ok(Self(fresh_conn, proxy))
+                }
+                Err(err) => {
+                    if is_transport_error(&err) {
+                        invalidate_cached_connection(session_type).await;
+                    }
+                    Err(err.into())
+                }
+            }
         }
 
         pub async fn daemon_reload(&self) -> anyhow::Result<()> {
@@ -320,9 +431,10 @@ pub mod systemctl {
                 self.1.get_unit(unit).await
             };
 
-            let Ok(path) = unit_result else {
-                // Could probably also just error out.
-                return Ok(State::Failed);
+            let path = match unit_result {
+                Ok(path) => path,
+                Err(ref err) if is_missing_unit_error(err) => return Ok(State::Failed),
+                Err(err) => return Err(err.into()),
             };
 
             let unit_obj = UnitProxy::builder(&self.0).path(path)?.build().await?;
@@ -360,7 +472,6 @@ pub mod systemctl {
             Err(anyhow!("failed to wait for job"))
         }
 
-        // See https://github.com/systemd/systemd/blob/main/src/shared/bus-wait-for-jobs.c#L217 for reference
         async fn check_job_status(&self, msg: JobRemovedArgs<'_>) -> anyhow::Result<()> {
             match msg.result {
                 "done" | "skipped" => {
@@ -373,7 +484,6 @@ pub mod systemctl {
                     Err(anyhow!("systemd job failed with status {}", msg.result))
                 }
                 _result if _result.ends_with(".service") => {
-                    // Check service result
                     let unit_path = self.1.get_unit(msg.unit).await?;
                     let unit_obj = ServiceProxy::builder(&self.0)
                         .path(unit_path)?

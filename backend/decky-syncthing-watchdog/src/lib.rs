@@ -1,11 +1,13 @@
 #![allow(warnings)]
-//! For tests and examples.
+//! Library exports for tests and examples.
 
 mod api;
-mod checks;
+pub mod checks;
+pub mod logging;
 mod panic_util;
+pub mod pid_lock;
 mod proxy;
 pub mod service;
 mod settings;
-mod util;
-mod watch_gamescope;
+pub mod util;
+pub mod watch_gamescope;

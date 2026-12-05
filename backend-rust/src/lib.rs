@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::env;
+use std::ffi::CString;
 use std::fs;
 use std::future::Future;
 use std::io;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{
@@ -272,10 +273,23 @@ fn find_in_path(executable: &str) -> Option<PathBuf> {
     let path_var = env::var_os("PATH")?;
     for dir in env::split_paths(&path_var) {
         let candidate = dir.join(executable);
-        if let Ok(meta) = fs::metadata(&candidate)
-            && meta.is_file()
-            && (meta.permissions().mode() & 0o111 != 0)
-        {
+        let Ok(meta) = fs::metadata(&candidate) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Ok(c_path) = CString::new(candidate.as_os_str().as_bytes()) else {
+            continue;
+        };
+        // SAFETY: `c_path` is a valid NUL-terminated path string.
+        if unsafe { libc::access(c_path.as_ptr(), libc::X_OK) } != 0 {
+            continue;
+        }
+        if let Ok(canonical) = fs::canonicalize(&candidate) {
+            return Some(canonical);
+        }
+        if candidate.is_absolute() {
             return Some(candidate);
         }
     }

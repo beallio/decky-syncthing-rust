@@ -1,9 +1,8 @@
 use crate::proxy::handle_proxy;
 use crate::service::{SyncthingState, get_state, init_service, start_service, stop_service};
 use crate::settings::{IsSetup, Mode, Settings, SettingsProvider};
-use crate::util::make_unsafe_https_client;
+use crate::util::{home_dir, make_unsafe_https_client};
 use anyhow::anyhow;
-use homedir::my_home;
 use hyper::http::uri::Scheme;
 use hyper::{Body, Method, Request, Response, StatusCode, Uri, body};
 use log::{debug, warn};
@@ -11,9 +10,8 @@ use serde::Serialize;
 use std::env;
 use std::fs::read_to_string;
 use std::net::Ipv4Addr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
-use sxd_xpath::evaluate_xpath;
 use tokio::time::sleep;
 
 const TESTING_AUTO_FAIL_SCANS: bool = false;
@@ -22,6 +20,60 @@ const START_ROUTE: &str = "/start";
 const SCAN_PORT_ROUTE: &str = "/scan_port";
 const SCAN_API_KEY_ROUTE: &str = "/scan_api_key";
 const SCAN_BASIC_AUTH_ROUTE: &str = "/scan_basic_auth";
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct GuiConfig {
+    pub port: Option<u32>,
+    pub api_key: Option<String>,
+    pub user: Option<String>,
+}
+
+/// Parses Syncthing's `config.xml` and extracts `<address>`, `<apikey>`, and `<user>`
+/// strictly from `/configuration/gui`. Returns `None` if the XML is malformed or
+/// not a Syncthing `<configuration>` document so fallback config paths can be tried.
+pub fn extract_gui_config(xml: &str) -> Option<GuiConfig> {
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    let root = doc.root_element();
+    if root.tag_name().name() != "configuration" {
+        return None;
+    }
+
+    let Some(gui) = root
+        .children()
+        .find(|n| n.is_element() && n.tag_name().name() == "gui")
+    else {
+        return Some(GuiConfig::default());
+    };
+
+    let child_text = |name: &str| -> Option<String> {
+        let node = gui
+            .children()
+            .find(|n| n.is_element() && n.tag_name().name() == name)?;
+        let mut out = String::new();
+        for child in node.children() {
+            if let Some(text) = child.text() {
+                out.push_str(text);
+            }
+        }
+        Some(out)
+    };
+
+    let port = child_text("address").and_then(|addr| {
+        addr.trim()
+            .rsplit_once(':')
+            .and_then(|(_, p)| p.parse::<u32>().ok())
+    });
+
+    let api_key = child_text("apikey");
+
+    let user = child_text("user").filter(|u| !u.trim().is_empty());
+
+    Some(GuiConfig {
+        port,
+        api_key,
+        user,
+    })
+}
 
 pub async fn run_check(
     settings: &SettingsProvider,
@@ -61,7 +113,6 @@ struct StartResponse {
 }
 
 async fn start_check(settings: &Settings) -> Result<StartResponse, anyhow::Error> {
-    // Pretend to be initialized:
     let mut settings = settings.clone();
     settings.is_setup = IsSetup::Bool(true);
 
@@ -87,10 +138,7 @@ async fn start_check(settings: &Settings) -> Result<StartResponse, anyhow::Error
                 )),
                 error_details: Some(err.to_string()),
             }),
-            Mode::Flatpak => {
-                // In Flatpak mode, this shouldn't fail.
-                Err(err)
-            }
+            Mode::Flatpak => Err(err),
         };
     }
 
@@ -146,26 +194,15 @@ async fn scan_port(
         return Ok(ScanPortResponse { port: None });
     }
 
-    // First just try to check the config.
-    if let Some(port) = get_config(&*settings_provider.settings().await)
+    if let Some(port) = get_gui_config(&*settings_provider.settings().await)
         .await
-        .and_then(|config| {
-            let doc = config.as_document();
-            let port = evaluate_xpath(&doc, "/configuration/gui/address")
-                .ok()?
-                .string();
-            let parts = port.split(':');
-            let port = parts.into_iter().nth(1);
-            port.and_then(|port_str| port_str.parse::<u32>().ok())
-        })
+        .and_then(|gui| gui.port)
     {
         debug!("Found port {port} in config. Trying it.");
-        // Try it out:
         Ok(ScanPortResponse {
             port: try_port(port, settings_provider).await.ok(),
         })
     } else {
-        // Fall back to trying.
         for port in TRY_PORTS {
             if let Ok(port) = try_port(*port, settings_provider).await {
                 return Ok(ScanPortResponse { port: Some(port) });
@@ -217,30 +254,25 @@ async fn scan_api_key(settings: &SettingsProvider) -> Result<ScanApiKeyResponse,
         return Ok(ScanApiKeyResponse { api_key: None });
     }
 
-    let api_key = get_config(&*settings.settings().await)
+    let api_key = get_gui_config(&*settings.settings().await)
         .await
-        .and_then(|config| {
-            let doc = config.as_document();
-            let api_key = evaluate_xpath(&doc, "/configuration/gui/apikey").ok()?;
-            Some(api_key.string())
-        });
+        .and_then(|gui| gui.api_key);
 
-    if let Some(api_key) = api_key.as_ref() {
-        if !test_api_key(settings, api_key).await {
-            return Ok(ScanApiKeyResponse { api_key: None });
-        }
+    if let Some(api_key) = api_key.as_ref()
+        && !test_api_key(settings, api_key).await
+    {
+        return Ok(ScanApiKeyResponse { api_key: None });
     }
 
     Ok(ScanApiKeyResponse { api_key })
 }
 
-/// Check if an API key is actually usable
 async fn test_api_key(settings: &SettingsProvider, key: &str) -> bool {
     let client = make_unsafe_https_client::<Body>();
     match settings.backend_uri().await {
         Ok((_, backend_uri)) => {
             let uri = format!("{backend_uri}rest/system/status");
-            debug!("Testing API key against {}", uri);
+            debug!("Testing API key against {uri}");
             let req = hyper::Request::builder()
                 .method(Method::GET)
                 .uri(uri)
@@ -260,16 +292,13 @@ async fn test_api_key(settings: &SettingsProvider, key: &str) -> bool {
                     }
                 }
                 Err(err) => {
-                    warn!("Testing the API key failed due to request failure: {}", err);
+                    warn!("Testing the API key failed due to request failure: {err}");
                     false
                 }
             }
         }
         Err(err) => {
-            warn!(
-                "Testing the API key failed due to failing to get backend URI: {}",
-                err
-            );
+            warn!("Testing the API key failed due to failing to get backend URI: {err}");
             false
         }
     }
@@ -286,31 +315,14 @@ async fn basic_auth(settings: &Settings) -> Result<BasicAuthResponse, anyhow::Er
             basic_auth_user: Some("foobar".to_string()),
         });
     }
-    // we may actually check if basic_auth is needed later. For now we just check if
-    // it's configured.
 
     Ok(BasicAuthResponse {
-        basic_auth_user: get_config(settings).await.and_then(|config| {
-            let doc = config.as_document();
-            let maybe_user = evaluate_xpath(&doc, "/configuration/gui/user")
-                .ok()?
-                .string();
-            if maybe_user.trim().is_empty() {
-                None
-            } else {
-                Some(maybe_user)
-            }
-        }),
+        basic_auth_user: get_gui_config(settings).await.and_then(|gui| gui.user),
     })
 }
 
-async fn get_config(settings: &Settings) -> Option<sxd_document::Package> {
-    let home = match my_home() {
-        Ok(Some(home)) => home,
-        _ => {
-            return None;
-        }
-    };
+async fn get_gui_config(settings: &Settings) -> Option<GuiConfig> {
+    let home = home_dir()?;
 
     let mut possible_paths = Vec::with_capacity(6);
     if settings.mode == Mode::Flatpak || settings._wizard_force_flatpak_config_for.is_some() {
@@ -352,15 +364,13 @@ async fn get_config(settings: &Settings) -> Option<sxd_document::Package> {
     possible_paths.push(home.join(".config").join("syncthing").join("config.xml"));
 
     for path in possible_paths {
-        if let Some(config) = try_read_config(&path) {
+        if let Ok(xml) = read_to_string(&path)
+            && let Some(gui) = extract_gui_config(&xml)
+        {
             debug!("detected config path: {}", path.display());
-            return Some(config);
+            return Some(gui);
         }
     }
     warn!("did not find syncthing config file");
     None
-}
-
-fn try_read_config(path: &Path) -> Option<sxd_document::Package> {
-    sxd_document::parser::parse(&read_to_string(path).ok()?).ok()
 }
