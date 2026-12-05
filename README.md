@@ -115,6 +115,6 @@ Fork versions track the upstream version (`X.Y.Z`) with `-rust.<N>` for stable r
 
 To cut a release:
 
-1. Update `version` in `package.json` and `backend-rust/Cargo.toml`, then refresh `backend-rust/Cargo.lock` (`./run.sh cargo update -p decky-syncthing-backend --offline --manifest-path backend-rust/Cargo.toml`).
+1. Update `version` in `package.json`, `backend-rust/Cargo.toml`, and `backend/decky-syncthing-watchdog/Cargo.toml`, then refresh both lockfiles (`./run.sh cargo update -p decky-syncthing-backend --offline --manifest-path backend-rust/Cargo.toml` and `./run.sh cargo update -p decky-syncthing-watchdog --offline --manifest-path backend/decky-syncthing-watchdog/Cargo.toml`).
 2. Run `./run.sh scripts/quality-gates` and commit the version bump.
 3. Push `main`, create an annotated tag (`git tag -a --cleanup=verbatim v<version>`) with the release notes, and push the tag (`git push origin v<version>`). GitHub Actions builds the binaries, packages the ZIP, and publishes the release.

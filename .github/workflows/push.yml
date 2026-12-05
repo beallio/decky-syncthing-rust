@@ -76,12 +76,17 @@ jobs:
         }
         pkg_version="$(node -p 'require("./package.json").version')"
         cargo_version="$(package_field decky-syncthing-backend version)"
+        watchdog_version="$(cargo metadata --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --no-deps --format-version 1 --locked | node -p 'JSON.parse(require("fs").readFileSync(0)).packages.find(p => p.name === "decky-syncthing-watchdog").version')"
         if [[ ! "$pkg_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rust\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
           echo "package.json version '$pkg_version' must match X.Y.Z-rust.N or X.Y.Z-rust.N-rc.M" >&2
           exit 1
         fi
         if [[ "$cargo_version" != "$pkg_version" ]]; then
           echo "backend-rust/Cargo.toml version ($cargo_version) differs from package.json ($pkg_version)" >&2
+          exit 1
+        fi
+        if [[ "$watchdog_version" != "$pkg_version" ]]; then
+          echo "backend/decky-syncthing-watchdog/Cargo.toml version ($watchdog_version) differs from package.json ($pkg_version)" >&2
           exit 1
         fi
         sdk_manifest="$(package_field decky-plugin manifest_path)"
