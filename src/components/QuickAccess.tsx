@@ -1,4 +1,4 @@
-import {useEffect, useState, FC} from "react";
+import {useEffect, useMemo, useState, FC} from "react";
 import {
     DialogButton,
     Field,
@@ -39,11 +39,13 @@ export const QuickAccess: FC = () => {
         setSettings(null);
         let watchdogApi = new WatchdogApi();
         try {
-            const newState = await watchdogApi.getState();
+            const [newState, settingsJson] = await Promise.all([
+                watchdogApi.getState(),
+                getSettingsJson(),
+            ]);
             console.info(`Decky Syncthing: loaded state: ${newState}.`);
-            setState(newState);
-            const settingsJson = await getSettingsJson();
             console.info(`Decky Syncthing: loaded settings.`);
+            setState(newState);
             setSettings(JSON.parse(settingsJson));
             setError(null);
         } catch (err) {
@@ -102,31 +104,40 @@ export const QuickAccess: FC = () => {
         reloadState();
     }, []);
 
+    const api = useMemo(
+        () => (settings != null ? new SyncthingApi(settings.api_key) : null),
+        [settings?.api_key]
+    );
+
     if (loading) {
-        if (settings != null) {
-            // failsafe:
-            setLoading(false);
-        }
         return (
             <Loader fullScreen={true}/>
         )
     }
 
-    let api: SyncthingApi | null = null;
-    if (settings != null) {
-        api = new SyncthingApi(settings.api_key);
-
-        if (settings.is_setup !== true) {
-            return (<>
-                <style>{style}</style>
-                <WelcomePanel onReload={reloadState} isUpdate={settings.is_setup !== false}/>
-            </>);
-        }
+    if (settings != null && settings.is_setup !== true) {
+        return (<>
+            <style>{style}</style>
+            <WelcomePanel onReload={reloadState} isUpdate={settings.is_setup !== false}/>
+        </>);
     }
 
     if (settings == null) {
-        // failsafe:
-        reloadState(true);
+        if (error != null) {
+            return (
+                <>
+                    <style>{style}</style>
+                    <PanelSection title="Error">
+                        <PanelSectionRow>{error}</PanelSectionRow>
+                        <PanelSectionRow>
+                            <DialogButton onClick={() => reloadState()}>
+                                Retry
+                            </DialogButton>
+                        </PanelSectionRow>
+                    </PanelSection>
+                </>
+            );
+        }
         return (
             <Loader fullScreen={true}/>
         );
