@@ -6,13 +6,13 @@ import {Loader} from "../../Loader";
 import {setSetting} from "../../../api/PluginApi";
 import {GenericWizardError} from "../util/GenericWizardError";
 import Setting from "../../Setting";
-import {loadSettingsForWizardPage} from "../util/loadSettingsForWizardPage";
 import {Settings} from "../../../Settings";
+import {loadSettingsForWizardPage} from "../util/loadSettingsForWizardPage";
 
 const PortPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBackNavAllowed}) => {
     const [error, setError] = useState<CheckError | true | null>(null);
     const [loading, setLoading] = useState(true);
-    const [settings, setSettings] = useState<Settings | null>(null);
+    const [portInput, setPortInput] = useState("8384");
     setBackNavAllowed(false);
 
     const setAndContinue = async (port: number) => {
@@ -24,7 +24,11 @@ const PortPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBac
     useEffect(() => {
         if (error != null) {
             setLoading(true);
-            loadSettingsForWizardPage(setSettings, setLoading);
+            loadSettingsForWizardPage((loaded: Settings | null) => {
+                if (loaded?.port != null && Number.isInteger(loaded.port) && loaded.port > 0) {
+                    setPortInput(String(loaded.port));
+                }
+            }, setLoading);
         }
     }, [error]);
 
@@ -50,17 +54,12 @@ const PortPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBac
     if (error === true) {
         setBackNavAllowed(true);
 
-        const onChange = (setting: string, value: any) => {
-            let newSettings: Settings;
-            let valueInt = parseInt(value);
-            if (settings == null) {
-                // @ts-ignore
-                newSettings = {[setting]: valueInt};
-            } else {
-                // @ts-ignore
-                newSettings = {...settings, [setting]: valueInt}
-            }
-            setSettings(newSettings);
+        const trimmedPort = portInput.trim();
+        const parsedPort = /^\d+$/.test(trimmedPort) ? Number.parseInt(trimmedPort, 10) : NaN;
+        const isValidPort = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535;
+
+        const onChange = (_setting: string, value: any) => {
+            setPortInput(String(value ?? ""));
         };
 
         if (loading) {
@@ -75,13 +74,17 @@ const PortPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBac
                         </p>
                     </DialogControlsSection>
                     <DialogControlsSection>
-                        <Setting type="int" label="Syncthing Port" setting="port" value={settings?.port}
+                        <Setting type="int" label="Syncthing Port" setting="port" value={portInput}
+                                 description={isValidPort ? undefined : "Enter a port number between 1 and 65535."}
                                  onChange={onChange}/>
                     </DialogControlsSection>
                     <DialogControlsSection>
-                        <DialogButton onClick={() => {
-                            setAndContinue(settings?.port ?? 0);
+                        <DialogButton disabled={!isValidPort} onClick={() => {
+                            if (!isValidPort) {
+                                return;
+                            }
                             setLoading(true);
+                            setAndContinue(parsedPort);
                         }}>
                             Continue
                         </DialogButton>

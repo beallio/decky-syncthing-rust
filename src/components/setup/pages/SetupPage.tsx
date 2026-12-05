@@ -1,5 +1,5 @@
 import {DialogBody, DialogButton, DialogControlsSection} from '@decky/ui';
-import {FunctionComponent, useCallback, useEffect, useState} from 'react';
+import {FunctionComponent, useCallback, useEffect, useRef, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {Loader} from "../../Loader";
 import {setSetting} from "../../../api/PluginApi";
@@ -17,15 +17,18 @@ const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, 
     const [loading, setLoading] = useState(true);
     const [settings, setSettings] = useState<Settings | null>(null);
 
-    let applySettingsAndContinue = useCallback((applyConf: ApplyConfig) => {
+    const autoAppliedRef = useRef(false);
+
+    const applySettingsAndContinue = useCallback((applyConf: ApplyConfig) => {
+        setLoading(true);
         (async () => {
             // Set settings
-            let promises = [];
+            const promises = [];
             if (applyConf.type === "systemd" || applyConf.type === "systemd_system") {
                 promises.push(setSetting("mode", applyConf.type));
                 promises.push(setSetting("service_name", applyConf.systemdService));
                 promises.push(setSetting("_wizard_force_flatpak_config_for", null));
-            } if (applyConf.type === "syncthingy") {
+            } else if (applyConf.type === "syncthingy") {
                 promises.push(setSetting("mode", "systemd"));
                 promises.push(setSetting("service_name", applyConf.systemdService));
                 promises.push(setSetting("_wizard_force_flatpak_config_for", applyConf.flatpakName));
@@ -39,12 +42,27 @@ const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, 
             // Progress to next page
             nextPage(applyConf);
         })();
-        setLoading(true);
-    }, [statePassedIn]);
+    }, [nextPage]);
+
+    const autoApplyConf: ApplyConfig | null =
+        statePassedIn.type === "flatpak" && statePassedIn.name != null
+            ? {type: "flatpak", flatpakName: statePassedIn.name, flatpakBinary: "syncthing"}
+            : statePassedIn.type === "syncthingy"
+                ? {type: "syncthingy", systemdService: statePassedIn.systemd, flatpakName: statePassedIn.flatpak}
+                : statePassedIn.type === "system" && statePassedIn.name != null
+                    ? {type: "systemd", systemdService: statePassedIn.name}
+                    : null;
 
     let body;
 
     useEffect(() => {
+        if (autoApplyConf != null) {
+            if (!autoAppliedRef.current) {
+                autoAppliedRef.current = true;
+                applySettingsAndContinue(autoApplyConf);
+            }
+            return;
+        }
         loadSettingsForWizardPage(setSettings, setLoading);
     }, []);
 
@@ -60,7 +78,7 @@ const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, 
         setSettings(newSettings);
     };
 
-    if (loading) {
+    if (loading || autoApplyConf != null) {
         body = <Loader fullScreen={true}/>;
     } else if (statePassedIn.type == "none") {
         body = (
@@ -70,12 +88,12 @@ const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, 
                         The Syncthing plugin requires that you already have Syncthing installed.
                     </p>
                     <p>
-                        On the Steam Deck you can install Syncthing by switching to desktop mode and installing the
-                        "Syncthing GTK" Flatpak via "Discover".
+                        On the Steam Deck, the easiest option is to switch to Desktop Mode and install
+                        "SyncThingy" (or "Syncthing Tray") from the "Discover" store.
                     </p>
                     <p>
-                        After it is installed, make sure to start it and confirm that the port for the web UI is
-                        set to anything other than 8080 (see the README of Decky Loader).
+                        Launch SyncThingy once and enable its background service, then switch back to
+                        Gaming Mode and re-run this wizard.
                     </p>
                 </DialogControlsSection>
                 <DialogControlsSection>
@@ -179,20 +197,7 @@ const SetupPage: FunctionComponent<SetupPageProps> = ({statePassedIn, nextPage, 
                 </DialogBody>
             );
         }
-    } else if (statePassedIn.type == "flatpak") {
-        applySettingsAndContinue(
-            {type: "flatpak", flatpakName: statePassedIn.name, flatpakBinary: "syncthing"}
-        );
-        body = <Loader fullScreen={true}/>;
-    } else if (statePassedIn.type == "syncthingy") {
-        applySettingsAndContinue(
-            {type: "syncthingy", systemdService: statePassedIn.systemd, flatpakName: statePassedIn.flatpak}
-        );
-        body = <Loader fullScreen={true}/>;
     } else {
-        applySettingsAndContinue(
-            {type: "systemd", systemdService: statePassedIn.name}
-        );
         body = <Loader fullScreen={true}/>;
     }
 

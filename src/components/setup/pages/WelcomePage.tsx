@@ -48,26 +48,26 @@ const WelcomePage: FunctionComponent<SetupPageProps> = ({nextPage}) => {
             </DialogControlsSection>
             <DialogControlsSection>
                 <DialogControlsSectionHeader>Installation Method</DialogControlsSectionHeader>
-                <DialogButton onClick={() => select("system")}>
-                    <div className="syncthing-entity-label">
-                        <span className="syncthing-entity-label--icons"><FaComputer/></span>
-                        <span className="syncthing-entity-label--detailed-label">
-                            Installed directly on the System via user service
-                            <br/>
-                            <span className="syncthing-entity-label--description">
-                                eg. via Pacman; a Systemd user service "<pre>syncthing</pre>" exists.
-                            </span>
-                        </span>
-                    </div>
-                </DialogButton>
                 <DialogButton onClick={() => select("syncthingy")}>
                     <div className="syncthing-entity-label">
                         <span className="syncthing-entity-label--icons"><FaCube/></span>
                         <span className="syncthing-entity-label--detailed-label">
-                            Installed via "Syncthingy"
+                            Installed via "SyncThingy" (Recommended on SteamOS)
                             <br/>
                             <span className="syncthing-entity-label--description">
-                                The Syncthingy background service needs to be configured.
+                                The SyncThingy background service needs to be enabled.
+                            </span>
+                        </span>
+                    </div>
+                </DialogButton>
+                <DialogButton onClick={() => select("syncthing-tray")}>
+                    <div className="syncthing-entity-label">
+                        <span className="syncthing-entity-label--icons"><FaBoxOpen/></span>
+                        <span className="syncthing-entity-label--detailed-label">
+                            Installed via the "Syncthing Tray" Flatpak
+                            <br/>
+                            <span className="syncthing-entity-label--description">
+                                ID: <pre>io.github.martchus.syncthingtray</pre>
                             </span>
                         </span>
                     </div>
@@ -84,14 +84,14 @@ const WelcomePage: FunctionComponent<SetupPageProps> = ({nextPage}) => {
                         </span>
                     </div>
                 </DialogButton>
-                <DialogButton onClick={() => select("syncthing-tray")}>
+                <DialogButton onClick={() => select("system")}>
                     <div className="syncthing-entity-label">
-                        <span className="syncthing-entity-label--icons"><FaBoxOpen/></span>
+                        <span className="syncthing-entity-label--icons"><FaComputer/></span>
                         <span className="syncthing-entity-label--detailed-label">
-                            Installed via the "Syncthing Tray" Flatpak
+                            Installed directly on the System via user service
                             <br/>
                             <span className="syncthing-entity-label--description">
-                                ID: <pre>io.github.martchus.syncthingtray</pre>
+                                e.g. via Pacman; a Systemd user service "<pre>syncthing</pre>" exists.
                             </span>
                         </span>
                     </div>

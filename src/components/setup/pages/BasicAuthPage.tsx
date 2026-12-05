@@ -2,16 +2,14 @@ import {DialogBody, DialogButton, DialogControlsSection} from '@decky/ui';
 import {FunctionComponent, ReactNode, useEffect, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {CheckError, WatchdogApi} from "../../../api/WatchdogApi";
-import {setSetting} from "../../../api/PluginApi";
+import {getSettingsJson, setSetting} from "../../../api/PluginApi";
 import {Loader} from "../../Loader";
 import {GenericWizardError} from "../util/GenericWizardError";
 import {Settings} from "../../../Settings";
-import {loadSettingsForWizardPage} from "../util/loadSettingsForWizardPage";
 import Setting from "../../Setting";
 
 const BasicAuthPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, setBackNavAllowed}) => {
     const [loading, setLoading] = useState(true);
-    const [basicAuthUser, setBasicAuthUser] = useState("");
     const [error, setError] = useState<CheckError | null>(null);
     const [settings, setSettings] = useState<Settings | null>(null);
     setBackNavAllowed(false);
@@ -38,30 +36,27 @@ const BasicAuthPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, s
     };
 
     useEffect(() => {
-        if (!loading && error == null && settings == null) {
-            setLoading(true);
-            loadSettingsForWizardPage(setSettings, setLoading);
-        }
-    }, [loading, settings, error]);
-
-    useEffect(() => {
-        if (settings != null && basicAuthUser != null) {
-            onChange("basic_auth_user", basicAuthUser)
-        }
-    }, [settings, basicAuthUser]);
-
-    useEffect(() => {
         (async () => {
             const watchdogApi = new WatchdogApi();
             try {
-                let response = await watchdogApi.checkScanBasicAuth();
+                const response = await watchdogApi.checkScanBasicAuth();
                 if ("error" in response) {
                     setError({"error": response.error});
                     setLoading(false);
                 } else if (response.basic_auth_user == null) {
-                    setAndContinue("", "");
+                    await setAndContinue("", "");
                 } else {
-                    setBasicAuthUser(response.basic_auth_user);
+                    let loadedSettings: Partial<Settings> = {};
+                    try {
+                        const currentValResult = await getSettingsJson();
+                        loadedSettings = JSON.parse(currentValResult);
+                    } catch (err) {
+                        console.error(`Decky Syncthing: failed loading settings: ${err}`);
+                    }
+                    setSettings({
+                        ...(loadedSettings as Settings),
+                        basic_auth_user: response.basic_auth_user,
+                    });
                     setLoading(false);
                 }
             } catch (err) {

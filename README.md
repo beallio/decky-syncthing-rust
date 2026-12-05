@@ -51,7 +51,7 @@ SyncThingy installs Syncthing as a Flatpak with its own systemd user service, wh
 - In Desktop Mode, install **SyncThingy** from Discover (https://flathub.org/apps/com.github.zocker_160.SyncThingy)
 - Launch SyncThingy once and enable its background service (`syncthingy.service`)
 - Switch back to Gaming Mode and open the Decky Syncthing plugin
-- In the setup wizard, select `Installed via "Syncthingy"`
+- In the setup wizard, select `Installed via "SyncThingy" (Recommended on SteamOS)`
 - Everything should auto-populate — follow the rest of the wizard
 
 ### Using Syncthing Tray Flatpak

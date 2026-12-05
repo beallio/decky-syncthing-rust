@@ -55,11 +55,11 @@ const StartingPage: FunctionComponent<SetupPageProps> = ({nextPage, backPage, se
                 </p>
             );
         } else if (statePassedInCast.type == "syncthingy") {
-            help = `Make sure you have Syncthingy installed and enabled the background service.`;
+            help = `Make sure you have SyncThingy installed and enabled the background service.`;
             moreHelp = (
                 <p className={"syncthing-details"}>
                     The plugin needs you to have the background service installed and enabled.<br/>
-                    Please see the documentation of Syncthingy for more information.
+                    Please see the documentation of SyncThingy for more information.
                 </p>
             );
         } else if (statePassedInCast.type == "systemd_system") {
