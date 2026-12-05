@@ -1,18 +1,16 @@
-use crate::proxy::handle_proxy;
 use crate::service::{SyncthingState, get_state, init_service, start_service, stop_service};
 use crate::settings::{IsSetup, Mode, Settings, SettingsProvider};
 use crate::util::{home_dir, make_unsafe_https_client};
 use anyhow::anyhow;
 use hyper::http::uri::Scheme;
-use hyper::{Body, Method, Request, Response, StatusCode, Uri, body};
+use hyper::{Body, HeaderMap, Method, Request, Response, StatusCode, Uri, body};
 use log::{debug, warn};
 use serde::Serialize;
 use std::env;
 use std::fs::read_to_string;
-use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::time::Duration;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 const TESTING_AUTO_FAIL_SCANS: bool = false;
 
@@ -194,54 +192,113 @@ async fn scan_port(
         return Ok(ScanPortResponse { port: None });
     }
 
-    if let Some(port) = get_gui_config(&*settings_provider.settings().await)
+    let configured_port = get_gui_config(&*settings_provider.settings().await)
         .await
-        .and_then(|gui| gui.port)
-    {
+        .and_then(|gui| gui.port);
+
+    if let Some(port) = configured_port {
         debug!("Found port {port} in config. Trying it.");
-        Ok(ScanPortResponse {
-            port: try_port(port, settings_provider).await.ok(),
-        })
-    } else {
-        for port in TRY_PORTS {
-            if let Ok(port) = try_port(*port, settings_provider).await {
-                return Ok(ScanPortResponse { port: Some(port) });
-            }
+        if let Ok(port) = probe_syncthing_port(port).await {
+            return Ok(ScanPortResponse { port: Some(port) });
         }
-        Ok(ScanPortResponse { port: None })
     }
+
+    for &port in TRY_PORTS {
+        if configured_port == Some(port) {
+            continue;
+        }
+        if let Ok(port) = probe_syncthing_port(port).await {
+            return Ok(ScanPortResponse { port: Some(port) });
+        }
+    }
+
+    Ok(ScanPortResponse { port: None })
 }
 
-async fn try_port(port: u32, settings_provider: &SettingsProvider) -> Result<u32, anyhow::Error> {
-    debug!("Trying port {port}.");
-    let body = Request::builder()
-        .uri(
-            Uri::builder()
-                .scheme(Scheme::HTTP)
-                .authority(format!("127.0.0.1:{port}"))
-                .path_and_query("/")
-                .build()
-                .unwrap(),
-        )
-        .header("User-Agent", "watchdog")
-        .body(Body::empty())
-        .unwrap();
-    let proxy_reponse =
-        handle_proxy(Ipv4Addr::new(127, 0, 0, 1).into(), body, settings_provider).await?;
-    if proxy_reponse.status() == StatusCode::OK {
-        let (_, rbody) = proxy_reponse.into_parts();
-        let content = String::from_utf8(body::to_bytes(rbody).await?.to_vec())?;
-        if content.contains("syncthing/app.js") {
-            debug!("Port check request OK!");
-            Ok(port)
-        } else {
-            debug!("Port check request succeeded but doesn't seem to be Syncthing.");
-            Err(anyhow!("Port not found"))
-        }
-    } else {
-        debug!("Port check request failed.");
-        Err(anyhow!("Request failed"))
+fn has_syncthing_headers(headers: &HeaderMap) -> bool {
+    headers.contains_key("x-syncthing-version") || headers.contains_key("x-syncthing-id")
+}
+
+/// Directly probes `127.0.0.1:<port>` (HTTPS then HTTP) to verify Syncthing is
+/// listening there, independent of whatever port is currently saved in settings.
+/// Recognizes both open web UIs (`200 OK`) and Basic-Auth-protected web UIs
+/// (`401 Unauthorized` backed by `/rest/noauth/health` or Syncthing headers).
+pub async fn probe_syncthing_port(port: u32) -> Result<u32, anyhow::Error> {
+    if port == 0 || port > u32::from(u16::MAX) {
+        return Err(anyhow!("Invalid port {port}"));
     }
+
+    debug!("Trying port {port}.");
+    let client = make_unsafe_https_client::<Body>();
+    let probe_timeout = Duration::from_secs(3);
+
+    for scheme in [Scheme::HTTPS, Scheme::HTTP] {
+        let uri = Uri::builder()
+            .scheme(scheme.clone())
+            .authority(format!("127.0.0.1:{port}"))
+            .path_and_query("/")
+            .build()?;
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri(uri)
+            .header("User-Agent", "watchdog")
+            .body(Body::empty())?;
+
+        let Ok(Ok(res)) = timeout(probe_timeout, client.request(req)).await else {
+            continue;
+        };
+
+        if res.status() == StatusCode::OK {
+            if has_syncthing_headers(res.headers()) {
+                debug!("Port {port} matched via Syncthing headers ({scheme}).");
+                return Ok(port);
+            }
+            if let Ok(Ok(bytes)) = timeout(probe_timeout, body::to_bytes(res.into_body())).await
+                && let Ok(content) = String::from_utf8(bytes.to_vec())
+                && content.contains("syncthing/app.js")
+            {
+                debug!("Port {port} matched via web UI HTML ({scheme}).");
+                return Ok(port);
+            }
+        } else if res.status() == StatusCode::UNAUTHORIZED {
+            if has_syncthing_headers(res.headers()) {
+                debug!("Port {port} matched via 401 + Syncthing headers ({scheme}).");
+                return Ok(port);
+            }
+
+            // Syncthing with Basic Auth still exposes /rest/noauth/health without auth.
+            let health_uri = Uri::builder()
+                .scheme(scheme.clone())
+                .authority(format!("127.0.0.1:{port}"))
+                .path_and_query("/rest/noauth/health")
+                .build()?;
+            let health_req = Request::builder()
+                .method(Method::GET)
+                .uri(health_uri)
+                .header("User-Agent", "watchdog")
+                .body(Body::empty())?;
+            if let Ok(Ok(health_res)) = timeout(probe_timeout, client.request(health_req)).await
+                && health_res.status() == StatusCode::OK
+            {
+                if has_syncthing_headers(health_res.headers()) {
+                    debug!("Port {port} matched via /rest/noauth/health headers ({scheme}).");
+                    return Ok(port);
+                }
+                if let Ok(Ok(bytes)) =
+                    timeout(probe_timeout, body::to_bytes(health_res.into_body())).await
+                    && let Ok(content) = String::from_utf8(bytes.to_vec())
+                    && content.contains("\"status\"")
+                    && content.contains("\"OK\"")
+                {
+                    debug!("Port {port} matched via /rest/noauth/health body ({scheme}).");
+                    return Ok(port);
+                }
+            }
+        }
+    }
+
+    debug!("Port {port} did not match a running Syncthing instance.");
+    Err(anyhow!("Syncthing not found on port {port}"))
 }
 
 #[derive(Debug, Serialize)]

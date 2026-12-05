@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
-use decky_syncthing_watchdog::checks::extract_gui_config;
+use decky_syncthing_watchdog::checks::{extract_gui_config, probe_syncthing_port};
 use decky_syncthing_watchdog::logging::RollingFileWriter;
 use decky_syncthing_watchdog::pid_lock::PidLock;
 use decky_syncthing_watchdog::service::systemctl::{is_missing_unit_error, is_transport_error};
@@ -283,4 +283,88 @@ fn gamescope_state_machine_retries_failed_actions_and_handles_live_autostart_tog
 
     // 4. Gamescope exits with keep_running_on_desktop=true -> no Stop
     assert_eq!(state.next_action(false, true, true), None);
+}
+
+async fn spawn_mock_http_server<F>(handler: F) -> (u32, tokio::task::JoinHandle<()>)
+where
+    F: Fn(hyper::Request<hyper::Body>) -> hyper::Response<hyper::Body> + Send + Sync + 'static,
+{
+    let handler = Arc::new(handler);
+    let make_svc = hyper::service::make_service_fn(move |_| {
+        let handler = Arc::clone(&handler);
+        async move {
+            Ok::<_, std::convert::Infallible>(hyper::service::service_fn(move |req| {
+                let handler = Arc::clone(&handler);
+                async move { Ok::<_, std::convert::Infallible>(handler(req)) }
+            }))
+        }
+    });
+    let server =
+        hyper::Server::bind(&std::net::SocketAddr::from(([127, 0, 0, 1], 0))).serve(make_svc);
+    let port = u32::from(server.local_addr().port());
+    let handle = tokio::spawn(async move {
+        let _ = server.await;
+    });
+    (port, handle)
+}
+
+#[tokio::test]
+async fn probe_syncthing_port_detects_non_default_port_and_basic_auth_and_rejects_other_servers() {
+    // 1. Standard Syncthing web UI on an arbitrary non-8384 port
+    let (st_port, st_handle) = spawn_mock_http_server(|_req| {
+        hyper::Response::builder()
+            .status(hyper::StatusCode::OK)
+            .body(hyper::Body::from(
+                r#"<html><script src="syncthing/app.js"></script></html>"#,
+            ))
+            .unwrap()
+    })
+    .await;
+    assert_eq!(probe_syncthing_port(st_port).await.unwrap(), st_port);
+    st_handle.abort();
+
+    // 2. Syncthing with Basic Auth enabled (GET / -> 401, GET /rest/noauth/health -> 200 OK)
+    let (auth_port, auth_handle) = spawn_mock_http_server(|req| {
+        if req.uri().path() == "/rest/noauth/health" {
+            hyper::Response::builder()
+                .status(hyper::StatusCode::OK)
+                .header("X-Syncthing-Version", "v2.1.7")
+                .body(hyper::Body::from(r#"{"status":"OK"}"#))
+                .unwrap()
+        } else {
+            hyper::Response::builder()
+                .status(hyper::StatusCode::UNAUTHORIZED)
+                .header(
+                    "WWW-Authenticate",
+                    r#"Basic realm="Authorization Required""#,
+                )
+                .body(hyper::Body::empty())
+                .unwrap()
+        }
+    })
+    .await;
+    assert_eq!(probe_syncthing_port(auth_port).await.unwrap(), auth_port);
+    auth_handle.abort();
+
+    // 3. Unrelated HTTP server returning 200 OK -> rejected
+    let (other_port, other_handle) = spawn_mock_http_server(|_req| {
+        hyper::Response::builder()
+            .status(hyper::StatusCode::OK)
+            .body(hyper::Body::from("<html><body>Not Syncthing</body></html>"))
+            .unwrap()
+    })
+    .await;
+    assert!(probe_syncthing_port(other_port).await.is_err());
+    other_handle.abort();
+
+    // 4. Unrelated server returning 401 on everything -> rejected
+    let (other_auth_port, other_auth_handle) = spawn_mock_http_server(|_req| {
+        hyper::Response::builder()
+            .status(hyper::StatusCode::UNAUTHORIZED)
+            .body(hyper::Body::empty())
+            .unwrap()
+    })
+    .await;
+    assert!(probe_syncthing_port(other_auth_port).await.is_err());
+    other_auth_handle.abort();
 }
