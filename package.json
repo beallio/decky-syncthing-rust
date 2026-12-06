@@ -1,5 +1,5 @@
 {
-  "name": "decky-syncthing",
+  "name": "decky-syncthing-rust",
   "type": "module",
   "version": "0.2.7-rust.1",
   "description": "Plugin for managing Syncthing. Not officially affiliated with the Syncthing project.",
@@ -15,7 +15,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/beallio/steamdeck-decky-syncthing.git"
+    "url": "git+https://github.com/beallio/decky-syncthing-rust.git"
   },
   "keywords": [
     "decky",
@@ -24,12 +24,12 @@
     "steam-deck",
     "deck"
   ],
-  "author": "Marco 'Capypara' Köpcke <hello@capypara.de>",
+  "author": "beallio (original by Capypara)",
   "license": "GPL-3.0-or-later",
   "bugs": {
-    "url": "https://github.com/beallio/steamdeck-decky-syncthing/issues"
+    "url": "https://github.com/beallio/decky-syncthing-rust/issues"
   },
-  "homepage": "https://github.com/beallio/steamdeck-decky-syncthing#readme",
+  "homepage": "https://github.com/beallio/decky-syncthing-rust#readme",
   "devDependencies": {
     "@decky/ui": "^4.8.0",
     "@types/react": "18.3.3",

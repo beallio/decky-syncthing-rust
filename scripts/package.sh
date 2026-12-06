@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Packages the built frontend, static musl native backend, and static musl watchdog
-# into out/steamdeck-decky-syncthing-<version>.zip.
+# into out/decky-syncthing-rust.zip.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-name="steamdeck-decky-syncthing"
-plugin_dir="decky-syncthing"
-version="$(node -p 'require("./package.json").version')"
+name="decky-syncthing-rust"
+plugin_dir="$name"
 
 target_dir_for() {
   cargo metadata --manifest-path "$1" --format-version 1 --no-deps |
@@ -38,7 +37,7 @@ cp dist/index.js "$stage/$plugin_dir/dist/"
 install -m 0755 "$backend" "$stage/$plugin_dir/bin/backend"
 install -m 0755 "$watchdog" "$stage/$plugin_dir/bin/decky-syncthing-watchdog"
 
-zip_path="out/${name}-${version}.zip"
+zip_path="out/${name}.zip"
 rm -f "$zip_path"
 (cd "$stage" && zip -qrX "$OLDPWD/$zip_path" "$plugin_dir")
 echo "package: $zip_path"

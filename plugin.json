@@ -1,6 +1,6 @@
 {
-  "name": "Syncthing",
-  "author": "Capypara",
+  "name": "Syncthing (Rust)",
+  "author": "beallio (original by Capypara)",
   "api_version": 1,
   "backend": "bin/backend",
   "flags": [],
@@ -13,7 +13,7 @@
       "cloud",
       "files"
     ],
-    "description": "Plugin for managing Syncthing to synchronize files with other devices. Not officially affiliated with the Syncthing project.",
-    "image": "https://raw.githubusercontent.com/theCapypara/steamdeck-decky-syncthing/main/banner.png"
+    "description": "Native Rust port of the Syncthing plugin to manage Syncthing and synchronize files with other devices. Not officially affiliated with the Syncthing project. Uninstall the original Syncthing plugin first.",
+    "image": "https://raw.githubusercontent.com/beallio/decky-syncthing-rust/main/banner.png"
   }
 }

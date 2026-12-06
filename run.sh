@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR="steamdeck-decky-syncthing"
+PROJECT_DIR="decky-syncthing-rust"
 CACHE_ROOT="/tmp/${PROJECT_DIR}"
 
 export TMPDIR="${CACHE_ROOT}"

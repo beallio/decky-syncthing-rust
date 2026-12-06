@@ -21,7 +21,7 @@ export default definePlugin(() => {
     );
 
     return {
-        name: "Syncthing",
+        name: "Syncthing (Rust)",
         title: <div className={staticClasses.Title}>Syncthing</div>,
         content: <QuickAccess/>,
         icon: <SyncthingIcon/>,

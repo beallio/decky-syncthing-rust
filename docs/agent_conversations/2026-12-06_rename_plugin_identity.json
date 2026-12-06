@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-06",
+  "task_objective": "Rename plugin identity, package metadata, ZIP layout, CI workflow, and documentation to Syncthing (Rust) / decky-syncthing-rust so the fork does not conflict with the upstream Syncthing plugin on disk or in merged Decky store catalogs.",
+  "files_modified": [
+    "plugin.json",
+    "package.json",
+    "src/index.tsx",
+    "scripts/package.sh",
+    ".github/workflows/push.yml",
+    "run.sh",
+    "README.md",
+    "docs/plans/rename-plugin-identity.md",
+    "backend-rust/tests/packaging_identity_tests.rs",
+    "docs/agent_conversations/2026-12-06_rename_plugin_identity.json"
+  ],
+  "tests_added": [
+    "backend-rust/tests/packaging_identity_tests.rs::plugin_json_uses_distinct_fork_identity",
+    "backend-rust/tests/packaging_identity_tests.rs::package_json_uses_distinct_fork_metadata",
+    "backend-rust/tests/packaging_identity_tests.rs::packaging_and_ci_use_decky_syncthing_rust_folder_and_zip",
+    "backend-rust/tests/packaging_identity_tests.rs::frontend_uses_fork_plugin_name"
+  ],
+  "design_decisions": [
+    "Mirrored decky-storage-cleaner-rust conventions: plugin.json name 'Syncthing (Rust)', package/repo/ZIP slug 'decky-syncthing-rust', author 'beallio (original by Capypara)', and stable release asset name 'decky-syncthing-rust.zip' plus '.sha256'.",
+    "Kept settings isolated in decky-syncthing-rust rather than reading sibling '../decky-syncthing/' directories, instructing users to uninstall the original Syncthing plugin first and run the auto-detect setup wizard.",
+    "Retained internal Rust crate and binary names (decky-syncthing-backend, decky-syncthing-watchdog) and fork versioning scheme (0.2.7-rust.N) to avoid unnecessary churn.",
+    "Kept Plugin.name in src/index.tsx updated to 'Syncthing (Rust)' to satisfy @decky/api TypeScript types while leaving the in-panel header title as 'Syncthing'."
+  ],
+  "results": {
+    "tests": "6/6 backend_tests + 4/4 packaging_identity_tests + 11/11 watchdog_tests passed; cargo fmt, cargo clippy -D warnings, and tsc --noEmit passed",
+    "package": "out/decky-syncthing-rust.zip built with static musl backend and watchdog under top-level decky-syncthing-rust/ directory"
+  }
+}

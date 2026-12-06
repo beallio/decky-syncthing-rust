@@ -1,17 +1,21 @@
-# Decky Syncthing Plugin
+# Syncthing (Rust) (Decky Loader Plugin)
 
 A [Decky](https://decky.xyz/) plugin to start, stop, and check [Syncthing](https://syncthing.net/) from the Quick Access panel on your Steam Deck.
 
 It can manage an existing Syncthing systemd service or set one up automatically for a Syncthing Flatpak (such as SyncThingy, Syncthing Tray, or Syncthing GTK from Discover). An installation wizard walks through setup, shows basic sync stats, lets you open the Syncthing web UI (even with self-signed HTTPS or basic auth enabled), and can start Syncthing automatically at boot or when entering Gaming Mode.
 
-This fork replaces the plugin's Python backend with a native Rust program and streamlines its background watchdog service. It works with both [beallio's Decky Loader fork](https://github.com/beallio/decky-loader) and the standard Decky Loader. The fork runs the native program directly; the standard Decky Loader starts it through a small Python file (`main.py`) included in the package.
+This is a native Rust port of Capypara's [Decky Syncthing](https://github.com/theCapypara/steamdeck-decky-syncthing) plugin. It replaces the plugin's Python backend with a static native Rust binary and streamlines its background watchdog service. It works with both [beallio's Decky Loader fork](https://github.com/beallio/decky-loader) and the standard Decky Loader. The fork runs the native program directly; the standard Decky Loader starts it through a small Python file (`main.py`) included in the package.
+
+It is packaged as a separate plugin (`Syncthing (Rust)`) so it does not conflict with the official **Syncthing** plugin in Decky or merged store catalogs. If you have the original **Syncthing** plugin installed, uninstall it first so the two watchdogs do not compete over the same port and Syncthing service.
 
 ## Install
 
-1. Download `steamdeck-decky-syncthing-<version>.zip` from [GitHub Releases](https://github.com/beallio/steamdeck-decky-syncthing/releases). Do not use GitHub's source-code ZIP.
-2. In Decky, open **Settings > Developer > Install Plugin from ZIP File** and select the file.
+1. If the original **Syncthing** plugin is installed, uninstall it first: in Decky settings (gear icon), open **Plugins**, find **Syncthing**, and select **Uninstall**.
+2. Download `decky-syncthing-rust.zip` from the [latest GitHub Release](https://github.com/beallio/decky-syncthing-rust/releases/latest). Do not use GitHub's source-code ZIP.
+3. In Decky, open **Settings > Developer > Install Plugin from ZIP File** and select the file.
+4. Open **Syncthing (Rust)** in the Quick Access panel and run the setup wizard (it auto-detects existing Flatpak or systemd Syncthing configurations).
 
-Your existing settings stay in place when upgrading from the official Decky Store version.
+Because this plugin uses its own `decky-syncthing-rust` folder rather than overwriting the original `decky-syncthing` folder, settings from the original plugin are kept separate.
 
 ## What's Changed
 
@@ -102,7 +106,11 @@ Run commands through `./run.sh` so caches and Cargo build output stay outside th
 ./run.sh scripts/quality-gates
 ```
 
-The packaged plugin ZIP is written to `out/steamdeck-decky-syncthing-<version>.zip`.
+The packaged plugin ZIP is written to `out/decky-syncthing-rust.zip`.
+
+### Plugin Identity
+
+Decky identifies an installed plugin, and matches store updates to it, by `plugin.json` `name`. This port is named `Syncthing (Rust)` with package/folder slug `decky-syncthing-rust` so it stays separate from upstream `Syncthing` (`decky-syncthing`) on disk and in merged store catalogs such as `decky-plugins-extended`. Do not rename `plugin.json` `name` again once published, or Decky will treat it as a different plugin and stop offering updates to existing installs.
 
 ### Fork Versioning
 
