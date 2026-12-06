@@ -1,7 +1,7 @@
 {
   "name": "decky-syncthing-rust",
   "type": "module",
-  "version": "0.2.7-rust.1",
+  "version": "0.2.7-rust.2",
   "description": "Plugin for managing Syncthing. Not officially affiliated with the Syncthing project.",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
