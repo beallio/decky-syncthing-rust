@@ -16,7 +16,7 @@ export const SettingsRouter: FC = () => {
             content: (
                 <SetupPage/>
             ),
-            route: '/decky-syncthing/settings/setup',
+            route: '/decky-syncthing-rust/settings/setup',
             icon: <FaWandMagic/>,
         },
         {
@@ -24,7 +24,7 @@ export const SettingsRouter: FC = () => {
             content: (
                 <SettingsPage/>
             ),
-            route: '/decky-syncthing/settings/general',
+            route: '/decky-syncthing-rust/settings/general',
             icon: <FaWrench/>,
         },
         {
@@ -32,7 +32,7 @@ export const SettingsRouter: FC = () => {
             content: (
                 <DebugPage/>
             ),
-            route: '/decky-syncthing/settings/debug',
+            route: '/decky-syncthing-rust/settings/debug',
             icon: <FaBug/>,
         },
     ];

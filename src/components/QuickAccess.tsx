@@ -160,7 +160,7 @@ export const QuickAccess: FC = () => {
                             style={{minWidth: 0, width: "15%", height: "28px", padding: "6px"}}
                             onClick={() => {
                                 Router.CloseSideMenus();
-                                Router.Navigate("/decky-syncthing/settings");
+                                Router.Navigate("/decky-syncthing-rust/settings");
                             }}
                         >
                             <FaWrench/>

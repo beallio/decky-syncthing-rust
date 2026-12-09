@@ -30,7 +30,7 @@ export const WelcomePanel: FC<WelcomePanelProps> = ({onReload, isUpdate}) => {
                     <DialogButton
                         onClick={() => {
                             Router.CloseSideMenus();
-                            Router.Navigate("/decky-syncthing/setup");
+                            Router.Navigate("/decky-syncthing-rust/setup");
                         }}
                     >
                         Start Setup

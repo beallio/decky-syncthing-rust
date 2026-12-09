@@ -8,13 +8,13 @@ import {SetupRouter} from "./components/setup/SetupRouter";
 export default definePlugin(() => {
     console.info(`Decky Syncthing: loading`);
     routerHook.addRoute(
-        "/decky-syncthing/settings",
+        "/decky-syncthing-rust/settings",
         () => (
             <SettingsRouter/>
         )
     );
     routerHook.addRoute(
-        "/decky-syncthing/setup",
+        "/decky-syncthing-rust/setup",
         () => (
             <SetupRouter/>
         )
@@ -26,8 +26,8 @@ export default definePlugin(() => {
         content: <QuickAccess/>,
         icon: <SyncthingIcon/>,
         onDismount() {
-            routerHook.removeRoute("/decky-syncthing/settings");
-            routerHook.removeRoute("/decky-syncthing/setup");
+            routerHook.removeRoute("/decky-syncthing-rust/settings");
+            routerHook.removeRoute("/decky-syncthing-rust/setup");
         },
     };
 });

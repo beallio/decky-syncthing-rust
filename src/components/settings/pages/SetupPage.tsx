@@ -20,7 +20,7 @@ export const SetupPage: FC = ({}) => {
                     <Field label="Run Setup again">
                         <DialogButton onClick={() => {
                             Router.CloseSideMenus();
-                            Router.Navigate("/decky-syncthing/setup");
+                            Router.Navigate("/decky-syncthing-rust/setup");
                         }}><FaWandMagic/> Run Setup</DialogButton>
                     </Field>
                 </DialogControlsSection>

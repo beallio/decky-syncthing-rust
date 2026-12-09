@@ -22,6 +22,7 @@ use tokio::time::sleep;
 pub const SETTINGS_FILENAME: &str = "decky-syncthing.json";
 pub const WATCHDOG_BIN_REL: &str = "bin/decky-syncthing-watchdog";
 pub const WATCHDOG_PID_FILENAME: &str = "watchdog.pid";
+const LEGACY_SETTINGS_IMPORTED_FILENAME: &str = ".legacy-settings-imported";
 
 const WIZARD_FORCE_FLATPAK_KEY: &str = "_wizard_force_flatpak_config_for";
 static ATOMIC_WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -88,11 +89,7 @@ impl SettingsStore {
             return Self::reset_to_defaults(path);
         };
 
-        let version = map.get("config_version").and_then(|v| match v {
-            Value::Number(n) => n.as_u64(),
-            Value::String(s) => s.trim().parse::<u64>().ok(),
-            _ => None,
-        });
+        let version = config_version(&map);
 
         match version {
             Some(1) => {
@@ -149,37 +146,165 @@ impl SettingsStore {
     }
 
     fn save(&self) -> Result<(), String> {
-        if let Some(parent) = self.path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("failed to create settings dir {}: {e}", parent.display()))?;
-        }
-
         let payload = serde_json::to_vec(&self.settings)
             .map_err(|e| format!("failed to serialize settings: {e}"))?;
-
-        let seq = ATOMIC_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
-        let file_name = self
-            .path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(SETTINGS_FILENAME);
-        let tmp_path = self
-            .path
-            .with_file_name(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
-
-        fs::write(&tmp_path, &payload)
-            .map_err(|e| format!("failed to write temp settings {}: {e}", tmp_path.display()))?;
-        if let Err(err) = fs::rename(&tmp_path, &self.path) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!(
-                "failed to replace settings {}: {err}",
-                self.path.display()
-            ));
-        }
-        Ok(())
+        atomic_write(&self.path, &payload)
     }
+}
+fn atomic_write(path: &Path, payload: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create settings dir {}: {e}", parent.display()))?;
+    }
+
+    let seq = ATOMIC_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(SETTINGS_FILENAME);
+    let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
+
+    fs::write(&tmp_path, payload)
+        .map_err(|e| format!("failed to write temp settings {}: {e}", tmp_path.display()))?;
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!(
+            "failed to replace settings {}: {err}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn config_version(map: &Map<String, Value>) -> Option<u64> {
+    map.get("config_version").and_then(|v| match v {
+        Value::Number(n) => n.as_u64(),
+        Value::String(s) => s.trim().parse::<u64>().ok(),
+        _ => None,
+    })
+}
+
+fn plugin_legacy_dir(plugin_dir: &Path) -> Option<PathBuf> {
+    plugin_dir
+        .parent()
+        .map(|parent| parent.join("decky-syncthing"))
+}
+
+fn legacy_settings_to_import<'a>(
+    our_path: &Path,
+    legacy_path: &Path,
+    our_raw: Option<&str>,
+    legacy_raw: Option<&'a str>,
+) -> Option<&'a str> {
+    if our_path.parent() == legacy_path.parent()
+        || our_raw.is_some_and(|raw| {
+            serde_json::from_str::<Value>(raw)
+                .ok()
+                .and_then(|value| value.get("is_setup").and_then(Value::as_bool))
+                == Some(true)
+        })
+    {
+        return None;
+    }
+
+    let legacy_raw = legacy_raw?;
+    let Value::Object(legacy_map) = serde_json::from_str(legacy_raw).ok()? else {
+        return None;
+    };
+    match config_version(&legacy_map) {
+        // V1 migration always replaces this field with "migratingV2".
+        Some(1)
+            if migrate_v1_map(&legacy_map)
+                .get("is_setup")
+                .is_some_and(|value| value.as_str() == Some("migratingV2")) =>
+        {
+            Some(legacy_raw)
+        }
+        Some(2) if legacy_map.get("is_setup").and_then(Value::as_bool) == Some(true) => {
+            Some(legacy_raw)
+        }
+        _ => None,
+    }
+}
+
+fn try_import_legacy_settings(our_path: &Path, legacy_path: &Path) {
+    if our_path.parent() == legacy_path.parent() {
+        return;
+    }
+    let Some(settings_dir) = our_path.parent() else {
+        return;
+    };
+    let marker_path = settings_dir.join(LEGACY_SETTINGS_IMPORTED_FILENAME);
+    match fs::symlink_metadata(&marker_path) {
+        Ok(_) => return,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => {
+            log::error!(
+                "Failed checking legacy settings import marker {}: {err}",
+                marker_path.display()
+            );
+            return;
+        }
+    }
+
+    let our_raw = match fs::read_to_string(our_path) {
+        Ok(raw) => Some(raw),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => None,
+        Err(err) => {
+            log::warn!(
+                "Failed reading current settings {}: {err}",
+                our_path.display()
+            );
+            None
+        }
+    };
+    let legacy_raw = match fs::read_to_string(legacy_path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return,
+        Err(err) => {
+            log::error!(
+                "Failed reading legacy settings {}: {err}",
+                legacy_path.display()
+            );
+            return;
+        }
+    };
+
+    if let Some(raw) =
+        legacy_settings_to_import(our_path, legacy_path, our_raw.as_deref(), Some(&legacy_raw))
+    {
+        match atomic_write(our_path, raw.as_bytes()) {
+            Ok(()) => {
+                log::info!("Imported settings from {}", legacy_path.display());
+                if let Err(err) = fs::write(&marker_path, b"") {
+                    log::error!(
+                        "Failed creating legacy settings import marker {}: {err}",
+                        marker_path.display()
+                    );
+                }
+            }
+            Err(err) => log::error!(
+                "Failed importing legacy settings from {}: {err}",
+                legacy_path.display()
+            ),
+        }
+    }
+}
+
+async fn load_settings<F, Fut>(settings_dir: &Path, on_migrate: F) -> Result<SettingsStore, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = ()>,
+{
+    let settings_path = settings_dir.join(SETTINGS_FILENAME);
+    if let Some(legacy_dir) = plugin_legacy_dir(settings_dir)
+        && legacy_dir.as_path() != settings_dir
+    {
+        try_import_legacy_settings(&settings_path, &legacy_dir.join(SETTINGS_FILENAME));
+    }
+    SettingsStore::load_or_init(settings_path, on_migrate).await
 }
 
 fn migrate_v1_map(old: &Map<String, Value>) -> Map<String, Value> {
@@ -349,6 +474,94 @@ pub fn start_watchdog(plugin_env: &Env) -> Result<(), String> {
     })
 }
 
+fn watchdog_cmdline_matches(cmdline: &[u8], settings_path: &Path) -> bool {
+    if !cmdline.ends_with(&[0]) {
+        return false;
+    }
+    let mut argv = cmdline.split(|byte| *byte == 0);
+    let Some(argv0) = argv.next() else {
+        return false;
+    };
+    let Some(argv1) = argv.next() else {
+        return false;
+    };
+    let argv0 = argv0.strip_suffix(b" (deleted)").unwrap_or(argv0);
+    argv0.rsplit(|byte| *byte == b'/').next() == Some(b"decky-syncthing-watchdog")
+        && argv1 == settings_path.as_os_str().as_bytes()
+}
+
+fn watchdog_process_alive(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 only checks whether this PID exists and is signalable.
+    (unsafe { libc::kill(pid, 0) }) == 0
+        || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+fn watchdog_process_matches(pid: libc::pid_t, settings_path: &Path) -> bool {
+    watchdog_process_alive(pid)
+        && fs::read(format!("/proc/{pid}/cmdline"))
+            .is_ok_and(|cmdline| watchdog_cmdline_matches(&cmdline, settings_path))
+}
+
+fn send_watchdog_signal(pid: libc::pid_t, signal: libc::c_int) -> io::Result<()> {
+    // SAFETY: callers validate the PID and verify its watchdog command line first.
+    if unsafe { libc::kill(pid, signal) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+async fn terminate_watchdog_from_pid_file(pid_path: &Path, settings_path: &Path) -> bool {
+    let pid_contents = match fs::read_to_string(pid_path) {
+        Ok(contents) => contents,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return false,
+        Err(err) => {
+            log::warn!(
+                "Failed reading watchdog PID file {}: {err}",
+                pid_path.display()
+            );
+            return false;
+        }
+    };
+    let Ok(pid) = pid_contents.trim().parse::<libc::pid_t>() else {
+        log::warn!("Ignoring invalid watchdog PID file {}", pid_path.display());
+        return false;
+    };
+    if pid <= 0 {
+        return false;
+    }
+    terminate_watchdog(pid, settings_path).await
+}
+
+async fn terminate_watchdog(pid: libc::pid_t, settings_path: &Path) -> bool {
+    if !watchdog_process_matches(pid, settings_path) {
+        return false;
+    }
+    if let Err(err) = send_watchdog_signal(pid, libc::SIGTERM) {
+        if err.raw_os_error() == Some(libc::ESRCH) {
+            return true;
+        }
+        log::warn!("Failed sending SIGTERM to watchdog process {pid}: {err}");
+        return false;
+    }
+
+    for _ in 0..30 {
+        sleep(Duration::from_millis(100)).await;
+        if !watchdog_process_matches(pid, settings_path) {
+            return true;
+        }
+    }
+
+    match send_watchdog_signal(pid, libc::SIGKILL) {
+        Ok(()) => true,
+        Err(err) if err.raw_os_error() == Some(libc::ESRCH) => true,
+        Err(err) => {
+            log::warn!("Failed sending SIGKILL to watchdog process {pid}: {err}");
+            false
+        }
+    }
+}
+
 pub async fn reset_all_processes() {
     let mut env_map: HashMap<String, String> = env::vars().collect();
     env_map.insert("LD_LIBRARY_PATH".to_owned(), String::new());
@@ -384,15 +597,45 @@ pub fn build_plugin() -> Plugin {
 
     Plugin::new()
         .on_migration(move |context| async move {
-            let settings_path = context.env().plugin_settings_dir.join(SETTINGS_FILENAME);
-            let store = SettingsStore::load_or_init(settings_path, reset_all_processes).await?;
+            let settings_dir = context.env().plugin_settings_dir.clone();
+            let store = load_settings(&settings_dir, reset_all_processes).await?;
             *migration_state.lock().await = Some(store);
             Ok(())
         })
         .on_main(|context| async move {
             log::info!("Loaded.");
-            if let Err(err) = start_watchdog(context.env()) {
+            let plugin_env = context.env();
+            if let (Some(legacy_runtime_dir), Some(legacy_settings_dir)) = (
+                plugin_legacy_dir(&plugin_env.plugin_runtime_dir),
+                plugin_legacy_dir(&plugin_env.plugin_settings_dir),
+            ) && legacy_runtime_dir.as_path() != plugin_env.plugin_runtime_dir.as_path()
+            {
+                let stopped = terminate_watchdog_from_pid_file(
+                    &legacy_runtime_dir.join(WATCHDOG_PID_FILENAME),
+                    &legacy_settings_dir.join(SETTINGS_FILENAME),
+                )
+                .await;
+                if stopped {
+                    log::warn!(
+                        "Stopped a leftover legacy Syncthing watchdog; uninstall the old Syncthing plugin to prevent it from returning."
+                    );
+                }
+            }
+            if let Err(err) = start_watchdog(plugin_env) {
                 log::error!("{err}");
+            }
+            Ok(())
+        })
+        .on_uninstall(|context| async move {
+            let plugin_env = context.env();
+            let pid_path = plugin_env
+                .plugin_runtime_dir
+                .join(WATCHDOG_PID_FILENAME);
+            let settings_path = plugin_env
+                .plugin_settings_dir
+                .join(SETTINGS_FILENAME);
+            if terminate_watchdog_from_pid_file(&pid_path, &settings_path).await {
+                log::info!("Stopped the Syncthing watchdog during plugin uninstall.");
             }
             Ok(())
         })
@@ -427,4 +670,235 @@ pub fn build_plugin() -> Plugin {
             start_watchdog(context.env())?;
             Ok(Value::Null)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "decky-syncthing-unit-{}-{name}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn import_paths(name: &str) -> (TempDir, PathBuf, PathBuf) {
+        let temp = TempDir::new(name);
+        let our_dir = temp.0.join("decky-syncthing-rust");
+        let legacy_dir = temp.0.join("decky-syncthing");
+        fs::create_dir_all(&our_dir).unwrap();
+        fs::create_dir_all(&legacy_dir).unwrap();
+        (
+            temp,
+            our_dir.join(SETTINGS_FILENAME),
+            legacy_dir.join(SETTINGS_FILENAME),
+        )
+    }
+
+    fn setup_v2(is_setup: bool) -> String {
+        json!({"config_version": 2, "is_setup": is_setup}).to_string()
+    }
+
+    #[test]
+    fn imports_legacy_settings_when_own_file_is_missing() {
+        let (_temp, our_path, legacy_path) = import_paths("missing-own");
+        let raw = setup_v2(true);
+        fs::write(&legacy_path, &raw).unwrap();
+
+        try_import_legacy_settings(&our_path, &legacy_path);
+
+        assert_eq!(fs::read_to_string(&our_path).unwrap(), raw);
+        assert_eq!(fs::read_to_string(&legacy_path).unwrap(), raw);
+    }
+
+    #[test]
+    fn imports_legacy_settings_when_own_file_is_not_set_up() {
+        let (_temp, our_path, legacy_path) = import_paths("own-not-setup");
+        fs::write(&our_path, setup_v2(false)).unwrap();
+        let raw = setup_v2(true);
+        fs::write(&legacy_path, &raw).unwrap();
+
+        try_import_legacy_settings(&our_path, &legacy_path);
+
+        assert_eq!(fs::read_to_string(&our_path).unwrap(), raw);
+    }
+
+    #[test]
+    fn does_not_import_when_own_file_is_set_up() {
+        let (_temp, our_path, legacy_path) = import_paths("own-setup");
+        let own_raw = setup_v2(true);
+        let legacy_raw = setup_v2(true);
+        fs::write(&our_path, &own_raw).unwrap();
+        fs::write(&legacy_path, &legacy_raw).unwrap();
+
+        try_import_legacy_settings(&our_path, &legacy_path);
+
+        assert_eq!(fs::read_to_string(&our_path).unwrap(), own_raw);
+    }
+
+    #[test]
+    fn does_not_import_missing_malformed_or_unset_up_legacy_settings() {
+        for (name, legacy_raw) in [
+            ("legacy-missing", None),
+            ("legacy-malformed", Some("{ invalid json")),
+            (
+                "legacy-not-setup",
+                Some(r#"{"config_version":2,"is_setup":false}"#),
+            ),
+        ] {
+            let (_temp, our_path, legacy_path) = import_paths(name);
+            if let Some(raw) = legacy_raw {
+                fs::write(&legacy_path, raw).unwrap();
+            }
+
+            try_import_legacy_settings(&our_path, &legacy_path);
+
+            assert!(!our_path.exists(), "{name}");
+        }
+    }
+
+    #[test]
+    fn does_not_import_when_legacy_directory_is_our_directory() {
+        let temp = TempDir::new("same-directory");
+        let our_path = temp.0.join(SETTINGS_FILENAME);
+        let raw = setup_v2(false);
+        fs::write(&our_path, &raw).unwrap();
+
+        try_import_legacy_settings(&our_path, &our_path);
+
+        assert_eq!(fs::read_to_string(&our_path).unwrap(), raw);
+    }
+
+    #[tokio::test]
+    async fn legacy_v1_import_is_not_repeated_after_restart() {
+        let (_temp, our_path, legacy_path) = import_paths("legacy-v1-restart");
+        let settings_dir = our_path.parent().unwrap();
+        let legacy_raw = json!({
+            "config_version": 1,
+            "autostart": true,
+            "flatpak_name": "me.kozec.syncthingtk",
+            "port": 8385
+        })
+        .to_string();
+        fs::write(&legacy_path, &legacy_raw).unwrap();
+        let migrations = Arc::new(AtomicUsize::new(0));
+
+        let first_migration = Arc::clone(&migrations);
+        let mut store = load_settings(settings_dir, move || async move {
+            first_migration.fetch_add(1, Ordering::SeqCst);
+        })
+        .await
+        .unwrap();
+        let first_settings: Value = serde_json::from_str(&store.to_json_string().unwrap()).unwrap();
+        assert_eq!(first_settings["config_version"], json!(2));
+        assert_eq!(first_settings["is_setup"], json!("migratingV2"));
+        assert_eq!(
+            first_settings["flatpak_name"],
+            json!("me.kozec.syncthingtk")
+        );
+        assert_eq!(first_settings["autostart"], json!("gamescope"));
+        assert_eq!(migrations.load(Ordering::SeqCst), 1);
+
+        store.set_setting("port", json!(9999)).unwrap();
+        let second_migration = Arc::clone(&migrations);
+        let store = load_settings(settings_dir, move || async move {
+            second_migration.fetch_add(1, Ordering::SeqCst);
+        })
+        .await
+        .unwrap();
+        let second_settings: Value =
+            serde_json::from_str(&store.to_json_string().unwrap()).unwrap();
+
+        assert_eq!(second_settings["port"], json!(9999));
+        assert_eq!(second_settings["is_setup"], json!("migratingV2"));
+        assert_eq!(migrations.load(Ordering::SeqCst), 1);
+        assert_eq!(fs::read_to_string(legacy_path).unwrap(), legacy_raw);
+    }
+
+    #[tokio::test]
+    async fn legacy_v2_import_is_not_repeated_when_setup_is_false() {
+        let (_temp, our_path, legacy_path) = import_paths("legacy-v2-restart");
+        let settings_dir = our_path.parent().unwrap();
+        let legacy_raw = json!({
+            "config_version": 2,
+            "is_setup": true,
+            "port": 8385
+        })
+        .to_string();
+        fs::write(&legacy_path, &legacy_raw).unwrap();
+
+        let mut store = load_settings(settings_dir, || async {}).await.unwrap();
+        store.set_setting("port", json!(9999)).unwrap();
+        store.set_setting("is_setup", json!(false)).unwrap();
+        let store = load_settings(settings_dir, || async {}).await.unwrap();
+        let settings: Value = serde_json::from_str(&store.to_json_string().unwrap()).unwrap();
+
+        assert_eq!(settings["port"], json!(9999));
+        assert_eq!(settings["is_setup"], json!(false));
+        assert_eq!(fs::read_to_string(legacy_path).unwrap(), legacy_raw);
+    }
+
+    #[test]
+    fn watchdog_cmdline_matches_expected_binary_and_settings_path() {
+        let settings_path = Path::new("/home/deck/settings/decky-syncthing.json");
+        let cmdline = format!(
+            "/plugins/decky-syncthing/bin/decky-syncthing-watchdog (deleted)\0{}\0pid\0logs\0",
+            settings_path.display()
+        );
+
+        assert!(watchdog_cmdline_matches(cmdline.as_bytes(), settings_path));
+    }
+
+    #[test]
+    fn watchdog_cmdline_rejects_wrong_settings_path() {
+        let cmdline = b"/plugins/decky-syncthing-watchdog\0/other/settings.json\0\0";
+
+        assert!(!watchdog_cmdline_matches(
+            cmdline,
+            Path::new("/home/deck/settings/decky-syncthing.json")
+        ));
+    }
+
+    #[test]
+    fn watchdog_cmdline_rejects_wrong_binary() {
+        let cmdline = b"/plugins/other-helper\0/home/deck/settings/decky-syncthing.json\0\0";
+
+        assert!(!watchdog_cmdline_matches(
+            cmdline,
+            Path::new("/home/deck/settings/decky-syncthing.json")
+        ));
+    }
+
+    #[test]
+    fn watchdog_cmdline_rejects_empty_or_malformed_cmdline() {
+        let settings_path = Path::new("/home/deck/settings/decky-syncthing.json");
+
+        assert!(!watchdog_cmdline_matches(&[], settings_path));
+        assert!(!watchdog_cmdline_matches(
+            b"/plugins/decky-syncthing-watchdog",
+            settings_path
+        ));
+        assert!(!watchdog_cmdline_matches(
+            b"/plugins/decky-syncthing-watchdog\0",
+            settings_path
+        ));
+    }
 }

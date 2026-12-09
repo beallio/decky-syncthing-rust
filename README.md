@@ -15,7 +15,7 @@ It is packaged as a separate plugin (`Syncthing (Rust)`) so it does not conflict
 3. In Decky, open **Settings > Developer > Install Plugin from ZIP File** and select the file.
 4. Open **Syncthing (Rust)** in the Quick Access panel and run the setup wizard (it auto-detects existing Flatpak or systemd Syncthing configurations).
 
-Because this plugin uses its own `decky-syncthing-rust` folder rather than overwriting the original `decky-syncthing` folder, settings from the original plugin are kept separate.
+When you first start **Syncthing (Rust)**, it copies your settings from the old **Syncthing** plugin if Syncthing (Rust) has not been set up yet, and stops the old plugin's leftover background helper.
 
 ## What's Changed
 
