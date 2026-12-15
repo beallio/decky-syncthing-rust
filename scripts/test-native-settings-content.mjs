@@ -260,13 +260,15 @@ test("SettingsPage keeps every row in place while loading, then enables the rows
     });
 });
 
-test("SettingsPage ends with an About section that shows the plugin version", async () => {
+test("SettingsPage ends with a focusable About section that shows the plugin version", async () => {
     const {fixture} = await loadedSettingsPage();
     const sections = findAll(fixture.render(), (node) => node.type === ui.DialogControlsSection);
     const about = sections.at(-1);
     assert.ok(subHeader(about, "About"));
-    assert.equal(find(about, (node) => node.type === ui.Field && node.props.label === "Version").props.children,
-        "1.2.3-rc.4");
+    const version = find(about, (node) => node.type === ui.Field && node.props.label === "Version");
+    assert.equal(version.props.children, "1.2.3-rc.4");
+    // The controller can only scroll to the last row if it takes focus.
+    assert.equal(version.props.focusable, true);
 });
 
 test("SettingsPage saves a launch method change and swaps which launch rows are enabled", async () => {

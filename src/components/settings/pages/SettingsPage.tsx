@@ -265,7 +265,8 @@ export const SettingsPage: FC = () => {
             </DialogControlsSection>
             <DialogControlsSection>
                 <div className="SettingsDialogSubHeader">About</div>
-                <Field label="Version">{__PLUGIN_VERSION__}</Field>
+                {/* focusable: the controller scrolls by moving focus, so the last row must take focus. */}
+                <Field label="Version" focusable>{__PLUGIN_VERSION__}</Field>
             </DialogControlsSection>
         </DialogBody>
         </>
