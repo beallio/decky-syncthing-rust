@@ -2,6 +2,12 @@
 
 Technical details for **Syncthing (Rust)**. The user guide is the [README](../README.md).
 
+## Project History
+
+Syncthing (Rust) started as a fork of [theCapypara/steamdeck-decky-syncthing](https://github.com/theCapypara/steamdeck-decky-syncthing) at version 0.2.7. Releases `0.2.7-rust.1` to `0.2.7-rust.4` rewrote the backend and watchdog in Rust and moved the UI into Steam's Settings.
+
+From version 0.3.0, this project is a hard fork. Development and releases are independent, and changes from the original project are not tracked or merged. The original copyright and the GPLv3 license stay in effect (see `LICENSE`), and `plugin.json` and `package.json` keep the credit "original by Capypara".
+
 ## How It Works
 
 - **Plugin UI**: A React page added to Steam's own Settings at `/settings/syncthing`, below **Developer** (or at the end of the list when Developer Mode is off). The setup wizard is the Decky route `/decky-syncthing-rust/native-setup`.
@@ -22,9 +28,9 @@ Compared with the standard Syncthing plugin `v0.2.7`:
 
 ## Performance
 
-Measured on a SteamOS virtual machine (`steamdeck-vm`) that runs beallio's Decky Loader fork. The comparison is between the official Decky Store `v0.2.7` package and this fork (`v0.2.7-rust.1`):
+Measured on a SteamOS virtual machine (`steamdeck-vm`) that runs beallio's Decky Loader fork. The comparison is between the official Decky Store `v0.2.7` package and Syncthing (Rust) `v0.2.7-rust.1`:
 
-| What we measured | Official `v0.2.7` | This fork |
+| What we measured | Official `v0.2.7` | Syncthing (Rust) |
 | --- | ---: | ---: |
 | Total memory use (plugin + watchdog) | ~22.5 MiB | **~4–6 MiB** |
 | Plugin wakeups while idle (per 30 s) | 30 | **0** |
@@ -77,12 +83,12 @@ Decky identifies an installed plugin, and matches store updates to it, by `plugi
 
 ## Versioning and Releases
 
-Fork versions track the upstream version (`X.Y.Z`), with `-rust.<N>` for stable releases and `-rc.<M>` for test builds:
+Versions use plain [Semantic Versioning](https://semver.org/): `X.Y.Z` for stable releases and `X.Y.Z-rc.N` for test builds. `scripts/quality-gates` and the GitHub Actions workflow reject other formats. Releases up to `0.2.7-rust.4` used the old `X.Y.Z-rust.N` format.
 
 | Tag | Channel | GitHub release |
 | --- | --- | --- |
-| `vX.Y.Z-rust.N-rc.M` | Pre-release (RC) | Prerelease |
-| `vX.Y.Z-rust.N` | Stable | Release |
+| `vX.Y.Z-rc.N` | Pre-release (RC) | Prerelease |
+| `vX.Y.Z` | Stable | Release |
 
 To make a release:
 

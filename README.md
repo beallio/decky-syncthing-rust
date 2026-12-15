@@ -4,7 +4,9 @@ Keep an eye on [Syncthing](https://syncthing.net/) without leaving Gaming Mode o
 
 Syncthing copies your files (game saves, screenshots, anything you like) between your devices automatically. This [Decky](https://decky.xyz/) plugin lets you start and stop Syncthing, see whether your folders are up to date, and open Syncthing's own web page, all from Steam's Settings menu. It can also start Syncthing for you automatically.
 
-It is a lighter, faster remake of Capypara's [Decky Syncthing](https://github.com/theCapypara/steamdeck-decky-syncthing) plugin. It uses much less memory and stays fully asleep when it has nothing to do, which is easier on your battery.
+It started as a lighter, faster remake of Capypara's [Decky Syncthing](https://github.com/theCapypara/steamdeck-decky-syncthing) plugin. It uses much less memory and stays fully asleep when it has nothing to do, which is easier on your battery.
+
+Since version 0.3.0 it is its own project (a "hard fork"): it gets its own updates and new features, and changes to the original plugin are not copied over. Thanks to Capypara for the original plugin.
 
 ## Where to Find It
 

@@ -13,7 +13,7 @@
       "cloud",
       "files"
     ],
-    "description": "Native Rust port of the Syncthing plugin to manage Syncthing and synchronize files with other devices. Not officially affiliated with the Syncthing project. Uninstall the original Syncthing plugin first.",
+    "description": "Independent Rust rewrite of the Syncthing plugin to manage Syncthing and synchronize files with other devices. Not officially affiliated with the Syncthing project. Uninstall the original Syncthing plugin first.",
     "image": "https://raw.githubusercontent.com/beallio/decky-syncthing-rust/main/banner.png"
   }
 }
