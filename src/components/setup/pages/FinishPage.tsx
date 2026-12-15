@@ -1,4 +1,4 @@
-import {DialogBody, DialogButton, DialogControlsSection, Navigation, QuickAccessTab} from '@decky/ui';
+import {DialogBody, DialogButton, DialogControlsSection, Navigation, QuickAccessTab, Router} from '@decky/ui';
 import {FunctionComponent, useEffect, useState} from 'react';
 import {SetupPageProps} from "../SetupRouter";
 import {FaCheckCircle} from "react-icons/fa";
@@ -6,7 +6,7 @@ import {Loader} from "../../Loader";
 import {setSetting} from "../../../api/PluginApi";
 import {WatchdogApi} from "../../../api/WatchdogApi";
 
-const FinishPage: FunctionComponent<SetupPageProps> = () => {
+const FinishPage: FunctionComponent<SetupPageProps> = ({returnRoute}) => {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -18,6 +18,10 @@ const FinishPage: FunctionComponent<SetupPageProps> = () => {
     }, []);
 
     const finish = () => {
+        if (returnRoute) {
+            Router.Navigate(returnRoute, true, true);
+            return;
+        }
         setTimeout(() => Navigation.OpenQuickAccessMenu(QuickAccessTab.Decky), 100);
         Navigation.NavigateBack();
     };

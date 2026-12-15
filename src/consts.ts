@@ -1,3 +1,6 @@
+export const NATIVE_SETTINGS_ROUTE = "/settings/syncthing";
+export const NATIVE_SETUP_ROUTE = "/decky-syncthing-rust/native-setup";
+
 export const WATCHDOG_PROXY_URL = "http://127.0.0.1:58384/";
 export const WATCHDOG_STATE_ROUTE = "__decky-watchdog/state";
 export const WATCHDOG_RELOAD_CONFIG_ROUTE = "__decky-watchdog/reload-config";

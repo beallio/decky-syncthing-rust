@@ -9,9 +9,13 @@ interface SettingDropdownProps {
     setting: string;
     value: any;
     onChange: (setting: string, value: string) => void;
+    description?: string;
+    disabled?: boolean;
+    // Dropdown in the fixed right-hand column, as on native Settings pages.
+    inline?: boolean;
 }
 
-const SettingDropdown: FunctionComponent<SettingDropdownProps> = ({label, options, value, setting, onChange}) => {
+const SettingDropdown: FunctionComponent<SettingDropdownProps> = ({label, options, value, setting, onChange, description, disabled, inline}) => {
     const labelFn = (option: OptionValue): string => {
         if (typeof option == "string") {
             return option;
@@ -44,18 +48,26 @@ const SettingDropdown: FunctionComponent<SettingDropdownProps> = ({label, option
         optionsObjArr.push({label: labelDescFn(options[option]), data: option})
     }
 
-    return (
-        <Field label={label} description={(
-            <Dropdown
-                rgOptions={optionsObjArr}
-                selectedOption={optionsArr.indexOf(value)}
-                onChange={onChangeInner}
-                menuLabel={label}
-                strDefaultLabel={labelFn(options[value])}
-                focusable={true}
-            />
-        )}/>
+    const dropdown = (
+        <Dropdown
+            rgOptions={optionsObjArr}
+            selectedOption={optionsArr.indexOf(value)}
+            onChange={onChangeInner}
+            menuLabel={label}
+            strDefaultLabel={value in options ? labelFn(options[value]) : undefined}
+            focusable={true}
+            disabled={disabled}
+        />
     );
+
+    if (inline) {
+        return (
+            <Field label={label} description={description} disabled={disabled} childrenContainerWidth="fixed">
+                {dropdown}
+            </Field>
+        );
+    }
+    return <Field label={label} description={dropdown} disabled={disabled}/>;
 };
 
 export default SettingDropdown;

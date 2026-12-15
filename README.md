@@ -17,6 +17,12 @@ It is packaged as a separate plugin (`Syncthing (Rust)`) so it does not conflict
 
 When you first start **Syncthing (Rust)**, it copies your settings from the old **Syncthing** plugin if Syncthing (Rust) has not been set up yet, and stops the old plugin's leftover background helper.
 
+## Everyday Use
+
+Open **Steam > Settings > Syncthing**. The row sits just below **Developer**, or at the bottom of the list when Developer Mode is off. All options are on this one page: how Syncthing starts, the setup wizard, launch and connection details, and an **Advanced** section to restart the watchdog. You do not need to open the Quick Access menu.
+
+If a Steam or Decky Loader update ever hides that row, nothing breaks: the **Syncthing (Rust)** entry in the Quick Access menu (the Decky wrench icon) keeps working automatically.
+
 ## What's Changed
 
 Compared with the standard Syncthing plugin `v0.2.7`:

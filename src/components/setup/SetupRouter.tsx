@@ -17,9 +17,15 @@ export interface SetupPageProps {
     nextPage: (stateNextPage: any) => void;
     backPage: (stateNextPage: any) => void;
     setBackNavAllowed: (state: boolean) => void;
+    // Set when the wizard was opened from the native Settings page.
+    returnRoute?: string;
 }
 
-export const SetupRouter: FC = () => {
+export interface SetupRouterProps {
+    returnRoute?: string;
+}
+
+export const SetupRouter: FC<SetupRouterProps> = ({returnRoute}) => {
     const pages = [
         {
             title: "Welcome",
@@ -66,7 +72,7 @@ export const SetupRouter: FC = () => {
     return (
         <WithSuspense route={true}>
             <style>{style}</style>
-            <Wizard pages={pages} extraProps={{}}/>
+            <Wizard pages={pages} extraProps={{returnRoute}}/>
         </WithSuspense>
     )
 
