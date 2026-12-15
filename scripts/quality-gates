@@ -24,8 +24,8 @@ pkg_version="$(node -p 'require("./package.json").version')"
 cargo_version="$(package_field decky-syncthing-backend version)"
 watchdog_version="$(cargo metadata --manifest-path "$watchdog_manifest" --no-deps --format-version 1 --locked | node -p 'JSON.parse(require("fs").readFileSync(0)).packages.find(p => p.name === "decky-syncthing-watchdog").version')"
 
-if [[ ! "$pkg_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rust\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
-  echo "quality-gates: package.json version '$pkg_version' must match X.Y.Z-rust.N or X.Y.Z-rust.N-rc.M" >&2
+if [[ ! "$pkg_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+  echo "quality-gates: package.json version '$pkg_version' must match X.Y.Z or X.Y.Z-rc.N" >&2
   exit 1
 fi
 
