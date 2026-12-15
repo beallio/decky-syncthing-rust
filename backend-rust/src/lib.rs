@@ -511,26 +511,38 @@ fn send_watchdog_signal(pid: libc::pid_t, signal: libc::c_int) -> io::Result<()>
     }
 }
 
+/// A missing, empty or invalid PID file means no watchdog is recorded.
+fn read_watchdog_pid(pid_path: &Path) -> io::Result<Option<libc::pid_t>> {
+    match fs::read_to_string(pid_path) {
+        Ok(contents) => Ok(contents
+            .trim()
+            .parse::<libc::pid_t>()
+            .ok()
+            .filter(|pid| *pid > 0)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn watchdog_running(pid_path: &Path, settings_path: &Path) -> io::Result<bool> {
+    Ok(
+        read_watchdog_pid(pid_path)?
+            .is_some_and(|pid| watchdog_process_matches(pid, settings_path)),
+    )
+}
+
 async fn terminate_watchdog_from_pid_file(pid_path: &Path, settings_path: &Path) -> bool {
-    let pid_contents = match fs::read_to_string(pid_path) {
-        Ok(contents) => contents,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return false,
+    match read_watchdog_pid(pid_path) {
+        Ok(Some(pid)) => terminate_watchdog(pid, settings_path).await,
+        Ok(None) => false,
         Err(err) => {
             log::warn!(
                 "Failed reading watchdog PID file {}: {err}",
                 pid_path.display()
             );
-            return false;
+            false
         }
-    };
-    let Ok(pid) = pid_contents.trim().parse::<libc::pid_t>() else {
-        log::warn!("Ignoring invalid watchdog PID file {}", pid_path.display());
-        return false;
-    };
-    if pid <= 0 {
-        return false;
     }
-    terminate_watchdog(pid, settings_path).await
 }
 
 async fn terminate_watchdog(pid: libc::pid_t, settings_path: &Path) -> bool {
@@ -669,6 +681,23 @@ pub fn build_plugin() -> Plugin {
             reset_all_processes().await;
             start_watchdog(context.env())?;
             Ok(Value::Null)
+        })
+        .method("watchdog_running", |context, _args| async move {
+            let plugin_env = context.env();
+            let pid_path = plugin_env
+                .plugin_runtime_dir
+                .join(WATCHDOG_PID_FILENAME);
+            let settings_path = plugin_env
+                .plugin_settings_dir
+                .join(SETTINGS_FILENAME);
+            watchdog_running(&pid_path, &settings_path)
+                .map(Value::Bool)
+                .map_err(|err| {
+                    format!(
+                        "Failed reading watchdog PID file {}: {err}",
+                        pid_path.display()
+                    )
+                })
         })
 }
 
@@ -885,6 +914,22 @@ mod tests {
             cmdline,
             Path::new("/home/deck/settings/decky-syncthing.json")
         ));
+    }
+
+    #[test]
+    fn watchdog_running_needs_a_live_watchdog_from_the_pid_file() {
+        let temp = TempDir::new("watchdog-running");
+        let pid_path = temp.0.join(WATCHDOG_PID_FILENAME);
+        let settings_path = temp.0.join(SETTINGS_FILENAME);
+
+        assert!(!watchdog_running(&pid_path, &settings_path).unwrap());
+        fs::write(&pid_path, "not a pid").unwrap();
+        assert!(!watchdog_running(&pid_path, &settings_path).unwrap());
+        // A live process that is not this plugin's watchdog (the test runner itself).
+        fs::write(&pid_path, std::process::id().to_string()).unwrap();
+        assert!(!watchdog_running(&pid_path, &settings_path).unwrap());
+        // An unreadable PID file is an error, not "not running".
+        assert!(watchdog_running(&temp.0, &settings_path).is_err());
     }
 
     #[test]

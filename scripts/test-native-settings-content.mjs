@@ -20,7 +20,9 @@ export function useState(initial) {
     const owner = current;
     const index = owner.cursor++;
     if (!(index in owner.values)) owner.values[index] = initial;
-    return [owner.values[index], (value) => { owner.values[index] = value; }];
+    return [owner.values[index], (value) => {
+        owner.values[index] = typeof value === "function" ? value(owner.values[index]) : value;
+    }];
 }
 export function useEffect(effect) {
     const index = current.cursor++;
@@ -48,7 +50,7 @@ export default React;
 export const state = {};
 export function reset() {
     Object.assign(state, {calls: [], navigation: [], modals: [], save: undefined, reload: undefined,
-        settingsJson: undefined, loadError: undefined});
+        settingsJson: undefined, loadError: undefined, watchdog: true, restart: undefined});
 }
 `,
     ui: `
@@ -81,6 +83,11 @@ export async function getSettingsJson() {
 }
 export async function restartWatchdog() {
     state.calls.push(["restartWatchdog"]);
+    await state.restart;
+}
+export async function isWatchdogRunning() {
+    if (state.watchdog instanceof Error) throw state.watchdog;
+    return state.watchdog;
 }
 `,
     watchdogApi: `
@@ -226,7 +233,7 @@ test("SettingsPage keeps every row in place while loading, then enables the rows
     const {fixture, loading} = await loadedSettingsPage();
     assert.deepEqual(rows(loading), KEYS.map((key) => [key, true]));
     assert.equal(button(loading, "Run Setup").props.disabled, undefined);
-    assert.equal(button(loading, "Restart Watchdog").props.disabled, undefined);
+    assert.ok(!button(loading, "Restart Watchdog").props.disabled);
 
     assert.deepEqual(Object.fromEntries(rows(fixture.render())), {
         ...Object.fromEntries(KEYS.map((key) => [key, false])), service_name: true,
@@ -259,6 +266,46 @@ test("SettingsPage restarts the watchdog only after confirmation", async () => {
     assert.equal(state.modals[0].type, ui.ConfirmModal);
     await state.modals[0].props.onOK();
     assert.deepEqual(state.calls, [["restartWatchdog"]]);
+});
+
+test("SettingsPage shows the watchdog status and keeps Restarting until the restart finishes", async () => {
+    const fixture = React.fixture(SettingsPage);
+    const status = () => find(fixture.render(), (node) => node.type === ui.Field && node.props.label === "Watchdog");
+    assert.equal(status().props.description, "Checking…");
+    const stopPolling = fixture.effects[1]();
+    try {
+        await settle();
+        assert.equal(status().props.description, "Running");
+
+        let finish;
+        state.restart = new Promise((resolve) => { finish = resolve; });
+        state.watchdog = false;
+        button(fixture.render(), "Restart Watchdog").props.onClick();
+        const restarting = state.modals[0].props.onOK();
+        assert.equal(status().props.description, "Restarting…");
+        assert.equal(button(fixture.render(), "Restart Watchdog").props.disabled, true);
+
+        // A poll that runs mid-restart sees the watchdog down but must not replace Restarting….
+        fixture.effects[1]()(); // runs one poll now; the returned cleanup stops its interval
+        await settle();
+        assert.equal(status().props.description, "Restarting…");
+
+        state.watchdog = true;
+        finish();
+        await restarting;
+        assert.equal(status().props.description, "Running");
+
+        state.watchdog = false;
+        await state.modals[0].props.onOK();
+        assert.equal(status().props.description, "Not running");
+
+        // A failed check is not proof that the watchdog stopped.
+        state.watchdog = new Error("backend unavailable");
+        await state.modals[0].props.onOK();
+        assert.equal(status().props.description, "Unavailable");
+    } finally {
+        stopPolling();
+    }
 });
 
 test("SettingsPage load failure keeps rows disabled and Try Again loads them", async () => {

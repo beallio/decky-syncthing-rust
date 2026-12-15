@@ -11,7 +11,7 @@ import {FC, useEffect, useState} from "react";
 import Setting from "../../Setting";
 import SettingDropdown from "../../SettingDropdown";
 import {Settings} from "../../../Settings";
-import {getSettingsJson, restartWatchdog, setSetting} from "../../../api/PluginApi";
+import {getSettingsJson, isWatchdogRunning, restartWatchdog, setSetting} from "../../../api/PluginApi";
 import {WatchdogApi} from "../../../api/WatchdogApi";
 
 const AUTOSTART_OPTIONS = {no: "Disabled", boot: "At boot", gamescope: "In Game Mode"};
@@ -21,6 +21,11 @@ const AUTOSTART_DESCRIPTIONS: Record<string, string> = {
     gamescope: "Starts when Game Mode starts.",
 };
 const MODE_OPTIONS = {flatpak: "Flatpak", systemd: "Systemd user service", systemd_system: "Systemd system service"};
+const WATCHDOG_STATUS = {
+    checking: "Checking…", running: "Running", stopped: "Not running", restarting: "Restarting…", unavailable: "Unavailable",
+};
+const WATCHDOG_POLL_MS = 5000;
+type WatchdogStatus = keyof typeof WATCHDOG_STATUS;
 
 interface SettingsPageProps {
     setupRoute?: string;
@@ -32,6 +37,16 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
 
     const [settings, setSettings] = useState<Settings | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [watchdog, setWatchdog] = useState<WatchdogStatus>("checking");
+
+    // "Not running" only when the backend verified no watchdog process; a failed check is "Unavailable".
+    const checkWatchdog = async (): Promise<WatchdogStatus> => {
+        try {
+            return await isWatchdogRunning() ? "running" : "stopped";
+        } catch {
+            return "unavailable";
+        }
+    };
 
     const load = async () => {
         setError(null);
@@ -47,6 +62,17 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
 
     useEffect(() => {
         load();
+    }, []);
+
+    useEffect(() => {
+        // A poll result must not overwrite "Restarting…"; the restart flow sets the final status.
+        const poll = async () => {
+            const status = await checkWatchdog();
+            setWatchdog((current) => current === "restarting" ? current : status);
+        };
+        poll();
+        const timer = setInterval(poll, WATCHDOG_POLL_MS);
+        return () => clearInterval(timer);
     }, []);
 
     const onChange = (setting: string, value: unknown) => {
@@ -72,12 +98,14 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
     };
 
     const restart = async () => {
+        setWatchdog("restarting");
         try {
             await restartWatchdog();
             console.info(`Decky Syncthing: restarted watchdog.`);
         } catch (err) {
             console.error(`Decky Syncthing: failed restarting watchdog: ${err}`);
         }
+        setWatchdog(await checkWatchdog());
     };
 
     const disabled = settings == null;
@@ -134,13 +162,11 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
             </DialogControlsSection>
             <DialogControlsSection>
                 <div className="SettingsDialogSubHeader">Advanced</div>
-                <Field label="Restart watchdog"
-                       description="Stops all Syncthing processes, then restarts the watchdog that controls Syncthing."
-                       childrenContainerWidth="fixed">
-                    <DialogButton onClick={() => showModal(
+                <Field label="Watchdog" description={WATCHDOG_STATUS[watchdog]} childrenContainerWidth="fixed">
+                    <DialogButton disabled={watchdog === "restarting"} onClick={() => showModal(
                         <ConfirmModal
                             strTitle="Restart watchdog?"
-                            strDescription="This stops all running Syncthing processes, then restarts the watchdog."
+                            strDescription="This stops all running Syncthing processes, then restarts the watchdog that controls Syncthing."
                             strOKButtonText="Restart"
                             onOK={restart}
                         />
