@@ -263,6 +263,10 @@ export const SettingsPage: FC = () => {
                     )}>Restart Watchdog</DialogButton>
                 </Field>
             </DialogControlsSection>
+            <DialogControlsSection>
+                <div className="SettingsDialogSubHeader">About</div>
+                <Field label="Version">{__PLUGIN_VERSION__}</Field>
+            </DialogControlsSection>
         </DialogBody>
         </>
     );

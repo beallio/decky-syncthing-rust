@@ -78,6 +78,7 @@ Further down the page:
 - **Keep running in Desktop Mode**: Turn this on if Syncthing should keep syncing after you switch to Desktop Mode.
 - **Setup wizard**: Run setup again if you change how Syncthing is installed.
 - **Launch**, **Connection**, and **Advanced**: Filled in by the setup wizard. You normally do not need to change these.
+- **About**: Shows which version of the plugin you have.
 
 ## Troubleshooting
 

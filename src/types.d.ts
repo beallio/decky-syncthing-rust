@@ -14,3 +14,6 @@ declare module "*.jpg" {
 }
 
 declare module '*.css';
+
+// Set from package.json by scripts/build-frontend.mjs.
+declare const __PLUGIN_VERSION__: string;

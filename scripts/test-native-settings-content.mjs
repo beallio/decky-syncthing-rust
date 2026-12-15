@@ -154,6 +154,7 @@ const bundle = await build({
     jsxFactory: "window.SP_REACT.createElement",
     jsxFragment: "window.SP_REACT.Fragment",
     loader: {".css": "text"},
+    define: {__PLUGIN_VERSION__: JSON.stringify("1.2.3-rc.4")},
     plugins: [{
         name: "content-boundaries",
         setup(api) {
@@ -257,6 +258,15 @@ test("SettingsPage keeps every row in place while loading, then enables the rows
     assert.deepEqual(Object.fromEntries(rows(fixture.render())), {
         ...Object.fromEntries(KEYS.map((key) => [key, false])), service_name: true,
     });
+});
+
+test("SettingsPage ends with an About section that shows the plugin version", async () => {
+    const {fixture} = await loadedSettingsPage();
+    const sections = findAll(fixture.render(), (node) => node.type === ui.DialogControlsSection);
+    const about = sections.at(-1);
+    assert.ok(subHeader(about, "About"));
+    assert.equal(find(about, (node) => node.type === ui.Field && node.props.label === "Version").props.children,
+        "1.2.3-rc.4");
 });
 
 test("SettingsPage saves a launch method change and swaps which launch rows are enabled", async () => {
