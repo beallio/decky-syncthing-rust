@@ -24,6 +24,14 @@ export function useState(initial) {
         owner.values[index] = typeof value === "function" ? value(owner.values[index]) : value;
     }];
 }
+export function useMemo(factory, deps) {
+    const index = current.cursor++;
+    const previous = current.values[index];
+    if (previous && previous.deps.every((dep, i) => Object.is(dep, deps[i]))) return previous.value;
+    const value = factory();
+    current.values[index] = {value, deps};
+    return value;
+}
 export function useEffect(effect) {
     const index = current.cursor++;
     if (index in current.values) return;
@@ -50,7 +58,8 @@ export default React;
 export const state = {};
 export function reset() {
     Object.assign(state, {calls: [], navigation: [], modals: [], save: undefined, reload: undefined,
-        settingsJson: undefined, loadError: undefined, watchdog: true, restart: undefined});
+        settingsJson: undefined, loadError: undefined, watchdog: true, syncthing: "running", wait: undefined,
+        restart: undefined});
 }
 `,
     ui: `
@@ -69,6 +78,7 @@ export const Router = {
 export const Navigation = {
     NavigateBack: () => state.navigation.push(["back"]),
     OpenQuickAccessMenu: (tab) => state.navigation.push(["qam", tab]),
+    NavigateToExternalWeb: (url) => state.navigation.push(["external", url]),
 };
 `,
     pluginApi: `
@@ -90,12 +100,31 @@ export async function isWatchdogRunning() {
     return state.watchdog;
 }
 `,
+    syncthingApi: `
+export class SyncthingApi {
+    constructor(apiKey) { this.apiKey = apiKey; }
+}
+`,
+    syncthingLists: `
+export const FolderRows = "FolderRows";
+export const DeviceRows = "DeviceRows";
+`,
     watchdogApi: `
 import {state} from "test-state";
 export class WatchdogApi {
+    async getState() {
+        if (state.syncthing instanceof Error) throw state.syncthing;
+        return state.syncthing;
+    }
     async reloadSettings() {
         state.calls.push(["reloadSettings"]);
         await state.reload;
+    }
+    async start() { state.calls.push(["start"]); }
+    async stop() { state.calls.push(["stop"]); }
+    async waitUntilUp() {
+        state.calls.push(["waitUntilUp"]);
+        await state.wait;
     }
 }
 `,
@@ -136,6 +165,8 @@ const bundle = await build({
             stub(/^test-state$/, "state");
             stub(/\/api\/PluginApi$/, "pluginApi");
             stub(/\/api\/WatchdogApi$/, "watchdogApi");
+            stub(/\/api\/SyncthingApi$/, "syncthingApi");
+            stub(/\/SyncthingLists$/, "syncthingLists");
             stub(/react-icons\/|\/(Setting|SettingDropdown|WithSuspense|Loader)$|\/wizard\/Wizard$/, "children");
             api.onResolve({filter: /^\.\/pages\/.+Page$/}, (args) => {
                 if (args.importer.endsWith("setup/SetupRouter.tsx") && args.path !== "./pages/FinishPage") {
@@ -217,6 +248,7 @@ const button = (tree, text) => {
     assert.ok(found, `expected ${text} button`);
     return found;
 };
+const subHeader = (tree, text) => find(tree, (node) => node.props.children === text);
 const KEYS = ["autostart", "keep_running_on_desktop", "mode", "flatpak_name", "flatpak_binary", "service_name",
     "port", "api_key", "basic_auth_user", "basic_auth_pass"];
 
@@ -303,6 +335,108 @@ test("SettingsPage shows the watchdog status and keeps Restarting until the rest
         state.watchdog = new Error("backend unavailable");
         await state.modals[0].props.onOK();
         assert.equal(status().props.description, "Unavailable");
+    } finally {
+        stopPolling();
+    }
+});
+
+test("SettingsPage shows setup guidance without status, lists or Web UI before setup", async () => {
+    const {fixture} = await loadedSettingsPage({}, {...SETTINGS, is_setup: false});
+    const tree = fixture.render();
+    assert.ok(find(tree, (node) => node.props.label === "Syncthing is not set up"));
+    assert.ok(button(tree, "Run Setup"));
+    assert.equal(find(tree, (node) => node.props.label === "Web UI"), undefined);
+    assert.equal(find(tree, (node) => node.type === "FolderRows"), undefined);
+    assert.equal(find(tree, (node) => node.type === "DeviceRows"), undefined);
+});
+
+test("SettingsPage shows running controls and folder and device rows", async () => {
+    state.syncthing = "running";
+    const {fixture} = await loadedSettingsPage();
+    const stopPolling = fixture.effects[1]();
+    try {
+        await settle();
+        const tree = fixture.render();
+        assert.ok(!button(tree, "Stop").props.disabled);
+        assert.equal(button(tree, "Open").props.disabled, false);
+        assert.ok(find(tree, (node) => node.type === "FolderRows"));
+        assert.ok(find(tree, (node) => node.type === "DeviceRows"));
+        assert.ok(subHeader(tree, "Startup"));
+    } finally {
+        stopPolling();
+    }
+});
+
+test("SettingsPage shows Start and list guidance while Syncthing is stopped", async () => {
+    state.syncthing = "stopped";
+    const {fixture} = await loadedSettingsPage();
+    const stopPolling = fixture.effects[1]();
+    try {
+        await settle();
+        const tree = fixture.render();
+        assert.ok(!button(tree, "Start").props.disabled);
+        assert.equal(button(tree, "Open").props.disabled, true);
+        assert.ok(find(tree, (node) => node.props.label === "Start Syncthing to see folders."));
+        assert.ok(find(tree, (node) => node.props.label === "Start Syncthing to see devices."));
+    } finally {
+        stopPolling();
+    }
+});
+
+test("SettingsPage starts Syncthing, preserves Starting through a poll, then shows Running", async () => {
+    state.syncthing = "stopped";
+    let releaseWait;
+    state.wait = new Promise((resolve) => { releaseWait = resolve; });
+    const {fixture} = await loadedSettingsPage();
+    const stopPolling = fixture.effects[1]();
+    try {
+        await settle();
+        const start = button(fixture.render(), "Start").props.onClick();
+        await settle();
+        assert.ok(state.calls.findIndex(([call]) => call === "start") <
+            state.calls.findIndex(([call]) => call === "waitUntilUp"));
+        state.syncthing = "stopped";
+        fixture.effects[1]()();
+        await settle();
+        assert.equal(find(fixture.render(), (node) => node.props.label === "Syncthing").props.description, "Starting");
+        state.syncthing = "running";
+        releaseWait();
+        await start;
+        assert.equal(find(fixture.render(), (node) => node.props.label === "Syncthing").props.description, "Running");
+    } finally {
+        stopPolling();
+    }
+});
+
+test("SettingsPage displays watchdog Wait and updates it when Syncthing starts running", async () => {
+    state.syncthing = "wait";
+    const {fixture} = await loadedSettingsPage();
+    const poll = fixture.effects[1];
+    const stopPolling = poll();
+    try {
+        await settle();
+        const status = () => find(fixture.render(), (node) => node.props.label === "Syncthing").props.description;
+        assert.equal(status(), "Starting");
+        state.syncthing = "running";
+        const stopExtraPoll = poll();
+        try {
+            await settle();
+        } finally {
+            stopExtraPoll();
+        }
+        assert.equal(status(), "Running");
+    } finally {
+        stopPolling();
+    }
+});
+
+test("SettingsPage shows Unavailable when the Syncthing state request fails", async () => {
+    state.syncthing = new Error("backend unavailable");
+    const {fixture} = await loadedSettingsPage();
+    const stopPolling = fixture.effects[1]();
+    try {
+        await settle();
+        assert.equal(find(fixture.render(), (node) => node.props.label === "Syncthing").props.description, "Unavailable");
     } finally {
         stopPolling();
     }

@@ -22,8 +22,6 @@ import {Loader} from "./Loader";
 import style from "../style.css";
 import {WelcomePanel} from "./WelcomePanel";
 
-const MAX_TRIES = 150;
-
 export const QuickAccess: FC = () => {
     const [state, setState] = useState<SyncthingProcessState | string>(SyncthingProcessState.Unknown);
     const [settings, setSettings] = useState<Settings | null>(null);
@@ -77,16 +75,7 @@ export const QuickAccess: FC = () => {
                         console.error(`Decky Syncthing: starting...`);
                         await watchdogApi.start();
                         setState(SyncthingProcessState.Wait);
-                        await sleep(100);
-                        let i = 0;
-                        while (!(await watchdogApi.checkIfUp())) {
-                            console.error(`Decky Syncthing: still waiting...`);
-                            if (i++ >= MAX_TRIES) {
-                                // noinspection ExceptionCaughtLocallyJS
-                                throw new Error("Timeout.");
-                            }
-                            await sleep(200);
-                        }
+                        await watchdogApi.waitUntilUp();
                         console.error(`Decky Syncthing: reloading state...`);
                         await reloadState(false);
                         break;

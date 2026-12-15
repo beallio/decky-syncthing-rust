@@ -133,4 +133,14 @@ export class WatchdogApi {
         }
         return true;
     }
+
+    async waitUntilUp(maxTries = 150, intervalMs = 200): Promise<void> {
+        let i = 0;
+        while (!(await this.checkIfUp())) {
+            if (i++ >= maxTries) {
+                throw new Error("Timeout.");
+            }
+            await sleep(intervalMs);
+        }
+    }
 }

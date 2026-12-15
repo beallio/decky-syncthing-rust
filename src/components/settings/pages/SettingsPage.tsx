@@ -4,15 +4,20 @@ import {
     DialogButton,
     DialogControlsSection,
     Field,
+    Navigation,
     Router,
     showModal,
 } from "@decky/ui";
-import {FC, useEffect, useState} from "react";
+import {FC, useEffect, useMemo, useState} from "react";
 import Setting from "../../Setting";
 import SettingDropdown from "../../SettingDropdown";
 import {Settings} from "../../../Settings";
 import {getSettingsJson, isWatchdogRunning, restartWatchdog, setSetting} from "../../../api/PluginApi";
+import {SyncthingApi} from "../../../api/SyncthingApi";
+import {SyncthingProcessState, WATCHDOG_PROXY_URL} from "../../../consts";
 import {WatchdogApi} from "../../../api/WatchdogApi";
+import {DeviceRows, FolderRows} from "../SyncthingLists";
+import style from "../../../style.css";
 
 const AUTOSTART_OPTIONS = {no: "Disabled", boot: "At boot", gamescope: "In Game Mode"};
 const AUTOSTART_DESCRIPTIONS: Record<string, string> = {
@@ -26,6 +31,17 @@ const WATCHDOG_STATUS = {
 };
 const WATCHDOG_POLL_MS = 5000;
 type WatchdogStatus = keyof typeof WATCHDOG_STATUS;
+type SyncthingStatus = SyncthingProcessState | "checking" | "starting" | "unavailable";
+const SYNC_STATUS: Record<SyncthingStatus, string> = {
+    [SyncthingProcessState.Running]: "Running",
+    [SyncthingProcessState.Wait]: "Starting",
+    [SyncthingProcessState.Stopped]: "Stopped",
+    [SyncthingProcessState.Failed]: "Failed",
+    [SyncthingProcessState.Unknown]: "Unknown",
+    checking: "Checking…",
+    starting: "Starting",
+    unavailable: "Unavailable",
+};
 
 interface SettingsPageProps {
     setupRoute?: string;
@@ -38,6 +54,9 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
     const [settings, setSettings] = useState<Settings | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [watchdog, setWatchdog] = useState<WatchdogStatus>("checking");
+    const [syncthing, setSyncthing] = useState<SyncthingStatus>("checking");
+    const [toggling, setToggling] = useState(false);
+    const [refreshToken, setRefreshToken] = useState(0);
 
     // "Not running" only when the backend verified no watchdog process; a failed check is "Unavailable".
     const checkWatchdog = async (): Promise<WatchdogStatus> => {
@@ -65,10 +84,17 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
     }, []);
 
     useEffect(() => {
-        // A poll result must not overwrite "Restarting…"; the restart flow sets the final status.
+        // A poll result must not overwrite an in-flight transition; the action sets its final status.
         const poll = async () => {
-            const status = await checkWatchdog();
+            const [status, processState] = await Promise.all([
+                checkWatchdog(),
+                new WatchdogApi().getState().catch(() => "unavailable" as const),
+            ]);
             setWatchdog((current) => current === "restarting" ? current : status);
+            setSyncthing((current) => current === "starting" ? current : processState);
+            if (processState === SyncthingProcessState.Running) {
+                setRefreshToken((current) => current + 1);
+            }
         };
         poll();
         const timer = setInterval(poll, WATCHDOG_POLL_MS);
@@ -97,6 +123,29 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
         Router.Navigate(setupRoute);
     };
 
+    const toggleSyncthing = async () => {
+        if (toggling || settings == null) return;
+        setToggling(true);
+        const watchdogApi = new WatchdogApi();
+        try {
+            if (syncthing === SyncthingProcessState.Running || syncthing === SyncthingProcessState.Wait ||
+                syncthing === "starting") {
+                await watchdogApi.stop();
+                setSyncthing(await watchdogApi.getState());
+            } else {
+                await watchdogApi.start();
+                setSyncthing("starting");
+                await watchdogApi.waitUntilUp();
+                setSyncthing(await watchdogApi.getState());
+            }
+        } catch (err) {
+            console.error(`Decky Syncthing: failed starting/stopping: ${err}`);
+            setSyncthing("unavailable");
+        } finally {
+            setToggling(false);
+        }
+    };
+
     const restart = async () => {
         setWatchdog("restarting");
         try {
@@ -111,8 +160,16 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
     const disabled = settings == null;
     const placeholder = error ? "Unavailable" : "Loading…";
     const usesService = settings?.mode === "systemd" || settings?.mode === "systemd_system";
+    const api = useMemo(
+        () => (settings != null ? new SyncthingApi(settings.api_key) : null),
+        [settings?.api_key]
+    );
+    const running = syncthing === SyncthingProcessState.Running;
 
+    // The style tag sits outside DialogBody so it does not add a gap above the first section.
     return (
+        <>
+        <style>{style}</style>
         <DialogBody>
             <DialogControlsSection>
                 {error && (
@@ -120,6 +177,44 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
                         <DialogButton onClick={load}>Try Again</DialogButton>
                     </Field>
                 )}
+                {settings != null && settings.is_setup !== true ? (
+                    <Field label="Syncthing is not set up" description="Run setup to configure the connection."
+                           childrenContainerWidth="fixed">
+                        <DialogButton onClick={runSetup}>Run Setup</DialogButton>
+                    </Field>
+                ) : (
+                    <>
+                        <Field label="Syncthing" description={SYNC_STATUS[syncthing]} childrenContainerWidth="fixed">
+                            <DialogButton disabled={disabled || toggling} onClick={toggleSyncthing}>
+                                {syncthing === SyncthingProcessState.Running || syncthing === SyncthingProcessState.Wait
+                                    ? "Stop" : "Start"}
+                            </DialogButton>
+                        </Field>
+                        <Field label="Web UI" description="Open Syncthing in a browser." childrenContainerWidth="fixed">
+                            <DialogButton disabled={!running} onClick={() => {
+                                Router.CloseSideMenus();
+                                Navigation.NavigateToExternalWeb(WATCHDOG_PROXY_URL);
+                            }}>Open</DialogButton>
+                        </Field>
+                    </>
+                )}
+            </DialogControlsSection>
+            {settings != null && settings.is_setup !== true ? null : (
+                <>
+                    <DialogControlsSection>
+                        <div className="SettingsDialogSubHeader">Folders</div>
+                        {running && api ? <FolderRows api={api} refreshToken={refreshToken}/> :
+                            <Field label="Start Syncthing to see folders."/>}
+                    </DialogControlsSection>
+                    <DialogControlsSection>
+                        <div className="SettingsDialogSubHeader">Devices</div>
+                        {running && api ? <DeviceRows api={api} refreshToken={refreshToken}/> :
+                            <Field label="Start Syncthing to see devices."/>}
+                    </DialogControlsSection>
+                </>
+            )}
+            <DialogControlsSection>
+                <div className="SettingsDialogSubHeader">Startup</div>
                 <SettingDropdown inline label="Start Syncthing" options={AUTOSTART_OPTIONS} setting="autostart"
                                  value={settings?.autostart} onChange={onChange} disabled={disabled}
                                  description={settings ? AUTOSTART_DESCRIPTIONS[settings.autostart] : placeholder}/>
@@ -174,6 +269,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
                 </Field>
             </DialogControlsSection>
         </DialogBody>
+        </>
     );
 
 };

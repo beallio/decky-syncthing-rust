@@ -1,7 +1,8 @@
 import {FC} from "react";
 import {Field} from "@decky/ui";
-import {Device, DeviceCompletion, DeviceStatus, deviceStatus, Folders, StConnections} from "../../../api/SyncthingApi";
+import {Device, DeviceCompletion, deviceStatus, Folders, StConnections} from "../../../api/SyncthingApi";
 import {DeviceStatusIcon} from "../../DeviceStatusIcon";
+import {deviceStatusText} from "../../../statusText";
 
 export interface DeviceStatusRowProps {
     device: Device;
@@ -13,36 +14,13 @@ export interface DeviceStatusRowProps {
 export const DeviceStatusRow: FC<DeviceStatusRowProps> = ({device, folders, connections, completions}) => {
     const status = deviceStatus(device, folders, connections, completions);
 
-    let deviceStatusText;
-    switch (status) {
-        case DeviceStatus.Disconnected:
-            deviceStatusText = "Disconnected";
-            break;
-        case DeviceStatus.DisconnectedInactive:
-            deviceStatusText = "Disconnected (Inactive)";
-            break;
-        case DeviceStatus.InSync:
-            deviceStatusText = "Up to Date";
-            break;
-        case DeviceStatus.Paused:
-            deviceStatusText = "Paused";
-            break;
-        case DeviceStatus.Syncing:
-            deviceStatusText = "Syncing";
-            break;
-        case DeviceStatus.Unused:
-            deviceStatusText = "Unused";
-            break;
-        default:
-            deviceStatusText = "Unknown";
-            break;
-    }
+    const text = deviceStatusText(status);
 
     return (
         <Field focusable={true} label="Device Status" icon={
             <DeviceStatusIcon deviceStatus={status}/>
         }>
-            {deviceStatusText}
+            {text}
         </Field>
     )
 }

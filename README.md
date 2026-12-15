@@ -19,7 +19,7 @@ When you first start **Syncthing (Rust)**, it copies your settings from the old 
 
 ## Everyday Use
 
-Open **Steam > Settings > Syncthing**. The row sits just below **Developer**, or at the bottom of the list when Developer Mode is off. All options are on this one page: how Syncthing starts, the setup wizard, launch and connection details, and an **Advanced** section that shows whether the watchdog is running and lets you restart it. You do not need to open the Quick Access menu.
+Open **Steam > Settings > Syncthing**. The row sits just below **Developer**, or at the bottom of the list when Developer Mode is off. All options are on this one page: how Syncthing starts, the setup wizard, launch and connection details, and an **Advanced** section that shows whether the watchdog is running and lets you restart it. The Settings page also shows whether Syncthing is running, a Start/Stop button, a Web UI button, and your folders and devices. You do not need to open the Quick Access menu.
 
 If a Steam or Decky Loader update ever hides that row, nothing breaks: the **Syncthing (Rust)** entry in the Quick Access menu (the Decky wrench icon) keeps working automatically.
 

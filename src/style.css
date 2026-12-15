@@ -199,3 +199,21 @@
     margin-top: 16px !important;
     margin-bottom: 16px !important;
 }
+.syncthing-list-status {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #8b929a;
+    white-space: nowrap;
+}
+
+.syncthing-list-dimmed .DialogLabel,
+.syncthing-list-dimmed svg {
+    color: #67707b;
+}
+
+.syncthing-list-row svg {
+    width: 20px;
+    height: 20px;
+}
