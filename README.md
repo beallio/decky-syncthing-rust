@@ -1,6 +1,6 @@
 # Syncthing (Rust) (Decky Loader Plugin)
 
-A [Decky](https://decky.xyz/) plugin to start, stop, and check [Syncthing](https://syncthing.net/) from the Quick Access panel on your Steam Deck.
+A [Decky](https://decky.xyz/) plugin to start, stop, and check [Syncthing](https://syncthing.net/) from the Steam Settings on your Steam Deck.
 
 It can manage an existing Syncthing systemd service or set one up automatically for a Syncthing Flatpak (such as SyncThingy, Syncthing Tray, or Syncthing GTK from Discover). An installation wizard walks through setup, shows basic sync stats, lets you open the Syncthing web UI (even with self-signed HTTPS or basic auth enabled), and can start Syncthing automatically at boot or when entering Gaming Mode.
 
@@ -13,7 +13,7 @@ It is packaged as a separate plugin (`Syncthing (Rust)`) so it does not conflict
 1. If the original **Syncthing** plugin is installed, uninstall it first: in Decky settings (gear icon), open **Plugins**, find **Syncthing**, and select **Uninstall**.
 2. Download `decky-syncthing-rust.zip` from the [latest GitHub Release](https://github.com/beallio/decky-syncthing-rust/releases/latest). Do not use GitHub's source-code ZIP.
 3. In Decky, open **Settings > Developer > Install Plugin from ZIP File** and select the file.
-4. Open **Syncthing (Rust)** in the Quick Access panel and run the setup wizard (it auto-detects existing Flatpak or systemd Syncthing configurations).
+4. Open **Steam > Settings > Syncthing** and select **Run Setup** (the wizard auto-detects existing Flatpak or systemd Syncthing configurations).
 
 When you first start **Syncthing (Rust)**, it copies your settings from the old **Syncthing** plugin if Syncthing (Rust) has not been set up yet, and stops the old plugin's leftover background helper.
 
@@ -21,7 +21,7 @@ When you first start **Syncthing (Rust)**, it copies your settings from the old 
 
 Open **Steam > Settings > Syncthing**. The row sits just below **Developer**, or at the bottom of the list when Developer Mode is off. All options are on this one page: how Syncthing starts, the setup wizard, launch and connection details, and an **Advanced** section that shows whether the watchdog is running and lets you restart it. The Settings page also shows whether Syncthing is running, a Start/Stop button, a Web UI button, and your folders and devices, with coloured status icons. Syncthing (Rust) does not add an entry to the Quick Access menu.
 
-If your Steam or Decky Loader version cannot show the Settings row, the plugin adds a **Syncthing (Rust)** entry to the Quick Access menu (the Decky plug icon) instead, with the same controls.
+If a Steam or Decky Loader update ever hides that row, Syncthing keeps running and syncing, but you cannot change its settings until the plugin is updated.
 
 ## What's Changed
 
@@ -30,7 +30,7 @@ Compared with the standard Syncthing plugin `v0.2.7`:
 - **Uses far less memory and zero idle CPU**: The Python plugin process is replaced by a small native Rust program that stays completely asleep when idle instead of waking up every second.
 - **Much leaner background watchdog**: The watchdog service that monitors Gaming Mode and proxies the Syncthing web UI now runs on a single thread instead of 6–8, keeps far fewer files open, reuses its connection to systemd, and starts in a few milliseconds instead of waiting on a startup delay.
 - **Smaller, self-contained package**: Both background programs are statically built so SteamOS updates cannot break them, and the download is about 40% smaller than the original.
-- **More responsive menu**: The Quick Access panel loads status and settings at the same time instead of one after the other, avoids re-fetching folders and devices unnecessarily, and shows a Retry button if something goes wrong instead of retrying in a loop.
+- **Native Settings page**: Everything is on one page in Steam's own Settings, styled like the rest of Steam, instead of a Quick Access panel. It loads status and settings at the same time, avoids re-fetching folders and devices unnecessarily, and shows a Try Again button if something goes wrong instead of retrying in a loop.
 - **Reliability fixes**: Settings are saved safely without corrupting the file on concurrent updates, log rotation won't wipe the active log if archiving fails, and Gaming Mode autostart/stop actions now retry if a service call temporarily fails or if you change the autostart setting while Gaming Mode is open.
 
 ## Performance

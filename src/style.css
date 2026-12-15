@@ -4,20 +4,8 @@
     shape-rendering: crispEdges;
 }
 
-.syncthing-welcome {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
 .syncthing-identicon rect {
     fill: currentColor;
-}
-
-.syncthing-entity-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
 }
 
 .syncthing-entity-label {
@@ -26,10 +14,6 @@
     align-items: center;
     width: 100%;
     gap: 16px;
-}
-
-.syncthing-entity-label--label {
-    text-align: right;
 }
 
 .syncthing-entity-label--detailed-label {

@@ -14,7 +14,7 @@ import SettingDropdown from "../../SettingDropdown";
 import {Settings} from "../../../Settings";
 import {getSettingsJson, isWatchdogRunning, restartWatchdog, setSetting} from "../../../api/PluginApi";
 import {SyncthingApi} from "../../../api/SyncthingApi";
-import {SyncthingProcessState, WATCHDOG_PROXY_URL} from "../../../consts";
+import {NATIVE_SETUP_ROUTE, SyncthingProcessState, WATCHDOG_PROXY_URL} from "../../../consts";
 import {WatchdogApi} from "../../../api/WatchdogApi";
 import {DeviceRows, FolderRows} from "../SyncthingLists";
 import style from "../../../style.css";
@@ -43,14 +43,10 @@ const SYNC_STATUS: Record<SyncthingStatus, string> = {
     unavailable: "Unavailable",
 };
 
-interface SettingsPageProps {
-    setupRoute?: string;
-}
-
 // One page for every option: rows keep their place while loading and when the launch method changes.
 // SettingsDialogSubHeader is Steam's own Settings section header class (DialogControlsSectionHeader is uppercase).
 // Button rows use Field's default width like native Settings (content width, 160px minimum); dropdowns stay 250px.
-export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncthing-rust/setup"}) => {
+export const SettingsPage: FC = () => {
 
     const [settings, setSettings] = useState<Settings | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -121,7 +117,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
 
     const runSetup = () => {
         Router.CloseSideMenus();
-        Router.Navigate(setupRoute);
+        Router.Navigate(NATIVE_SETUP_ROUTE);
     };
 
     const toggleSyncthing = async () => {

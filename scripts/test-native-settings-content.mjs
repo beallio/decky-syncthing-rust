@@ -70,14 +70,12 @@ export const Field = "Field";
 export const DialogButton = "DialogButton";
 export const ConfirmModal = "ConfirmModal";
 export const showModal = (modal) => state.modals.push(modal);
-export const QuickAccessTab = {Decky: Symbol("Decky")};
 export const Router = {
     CloseSideMenus: () => state.navigation.push(["close"]),
     Navigate: (...args) => state.navigation.push(["navigate", ...args]),
 };
 export const Navigation = {
     NavigateBack: () => state.navigation.push(["back"]),
-    OpenQuickAccessMenu: (tab) => state.navigation.push(["qam", tab]),
     NavigateToExternalWeb: (url) => state.navigation.push(["external", url]),
 };
 `,
@@ -223,17 +221,6 @@ async function finishFixture(props = {}) {
     return fixture;
 }
 
-function captureTimers(run) {
-    const original = globalThis.setTimeout;
-    const timers = [];
-    globalThis.setTimeout = (callback, delay) => {
-        timers.push({callback, delay});
-        return 0;
-    };
-    try { run(); } finally { globalThis.setTimeout = original; }
-    return timers;
-}
-
 beforeEach(() => harness.reset());
 
 const SETTINGS = {
@@ -282,13 +269,9 @@ test("SettingsPage saves a launch method change and swaps which launch rows are 
     assert.deepEqual(state.calls, [["setSetting", "mode", "systemd_system"], ["reloadSettings"]]);
 });
 
-test("SettingsPage Run Setup opens the native or the default setup route", () => {
-    button(React.fixture(SettingsPage, {setupRoute: NATIVE_SETUP_ROUTE}).render(), "Run Setup").props.onClick();
+test("SettingsPage Run Setup opens the native setup route", () => {
     button(React.fixture(SettingsPage).render(), "Run Setup").props.onClick();
-    assert.deepEqual(state.navigation, [
-        ["close"], ["navigate", NATIVE_SETUP_ROUTE],
-        ["close"], ["navigate", "/decky-syncthing-rust/setup"],
-    ]);
+    assert.deepEqual(state.navigation, [["close"], ["navigate", NATIVE_SETUP_ROUTE]]);
 });
 
 test("SettingsPage restarts the watchdog only after confirmation", async () => {
@@ -461,16 +444,12 @@ test("SettingsPage load failure keeps rows disabled and Try Again loads them", a
     assert.equal(Object.fromEntries(rows(tree)).port, false);
 });
 
-test("SetupRouter carries returnRoute in extraProps to the final production FinishPage", async () => {
-    const wizard = element(SetupRouter({returnRoute: NATIVE_SETTINGS_ROUTE}), "Wizard").props;
+test("the setup wizard's final page returns to the native Settings page", async () => {
+    const wizard = element(SetupRouter({}), "Wizard").props;
     assert.equal(wizard.pages.at(-1).content, FinishPage);
     const finish = await finishFixture(wizard.extraProps);
-    const timers = captureTimers(() => action(finish.render())());
+    action(finish.render())();
     assert.deepEqual(state.navigation, [["navigate", NATIVE_SETTINGS_ROUTE, true, true]]);
-    assert.deepEqual(timers, []);
-
-    const fallback = element(SetupRouter({}), "Wizard").props;
-    assert.equal(fallback.extraProps.returnRoute, undefined);
 });
 
 test("FinishPage awaits saving is_setup, then reloadSettings, before showing completion", async () => {
@@ -492,14 +471,4 @@ test("FinishPage awaits saving is_setup, then reloadSettings, before showing com
     await settle();
     element(fixture.render(), ui.DialogButton);
     assert.equal(fixture.effects.length, 1);
-});
-
-test("fallback FinishPage navigates back and opens the Decky QAM only after 100ms", async () => {
-    const fixture = await finishFixture();
-    const timers = captureTimers(() => action(fixture.render())());
-    assert.deepEqual(state.navigation, [["back"]]);
-    assert.equal(timers.length, 1);
-    assert.equal(timers[0].delay, 100);
-    timers[0].callback();
-    assert.deepEqual(state.navigation, [["back"], ["qam", ui.QuickAccessTab.Decky]]);
 });

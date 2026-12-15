@@ -1,7 +1,5 @@
 import { definePlugin, routerHook } from "@decky/api";
-import { ErrorBoundary, staticClasses } from "@decky/ui";
-import {SettingsRouter} from "./components/settings/SettingsRouter";
-import {QuickAccess} from "./components/QuickAccess";
+import { ErrorBoundary } from "@decky/ui";
 import {SyncthingIcon} from "./components/SyncthingIcon";
 import {SetupRouter} from "./components/setup/SetupRouter";
 import {SettingsPage} from "./components/settings/pages/SettingsPage";
@@ -11,21 +9,9 @@ import {NATIVE_SETTINGS_ROUTE, NATIVE_SETUP_ROUTE} from "./consts";
 export default definePlugin(() => {
     console.info(`Decky Syncthing: loading`);
     routerHook.addRoute(
-        "/decky-syncthing-rust/settings",
-        () => (
-            <SettingsRouter/>
-        )
-    );
-    routerHook.addRoute(
-        "/decky-syncthing-rust/setup",
-        () => (
-            <SetupRouter/>
-        )
-    );
-    routerHook.addRoute(
         NATIVE_SETUP_ROUTE,
         () => (
-            <SetupRouter returnRoute={NATIVE_SETTINGS_ROUTE}/>
+            <SetupRouter/>
         )
     );
 
@@ -48,22 +34,21 @@ export default definePlugin(() => {
             ),
             content: (
                 <ErrorBoundary>
-                    <SettingsPage setupRoute={NATIVE_SETUP_ROUTE}/>
+                    <SettingsPage/>
                 </ErrorBoundary>
             ),
         })
         : undefined;
+    if (!disposeNativeSettings) {
+        console.error(`Decky Syncthing: this Steam or Decky Loader version cannot show the Settings page.`);
+    }
 
+    // No content: Decky lists only plugins with content in the Quick Access menu; the Settings page is the only UI.
     return {
         name: "Syncthing (Rust)",
-        title: <div className={staticClasses.Title}>Syncthing</div>,
-        // Decky lists only plugins with content in the Quick Access menu; it is the fallback when the Settings row cannot be added.
-        content: disposeNativeSettings ? undefined : <QuickAccess/>,
         icon: <SyncthingIcon/>,
         onDismount() {
             disposeNativeSettings?.();
-            routerHook.removeRoute("/decky-syncthing-rust/settings");
-            routerHook.removeRoute("/decky-syncthing-rust/setup");
             routerHook.removeRoute(NATIVE_SETUP_ROUTE);
         },
     };
