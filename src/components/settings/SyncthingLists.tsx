@@ -15,7 +15,7 @@ import {
     useDevices,
     useFolders
 } from "../../api/SyncthingReactHooks";
-import {deviceStatusText, folderStatusText} from "../../statusText";
+import {deviceStatusText, deviceStatusTone, folderStatusText, folderStatusTone} from "../../statusText";
 import {FolderStatusIcon} from "../FolderStatusIcon";
 import {Identicon} from "../Identicon";
 import {DeviceDetailsModal} from "../detail/DeviceDetailsModal";
@@ -41,7 +41,8 @@ export const FolderRows: FC<{api: SyncthingApi; refreshToken: number}> = ({api, 
         const open = () => showModal(<FolderDetailsModal api={api} id={folder.id!}/>);
         const status = folderStatus(folder);
         return (
-            <Field key={folder.id} focusable={true} className="syncthing-list-row"
+            <Field key={folder.id} focusable={true}
+                   className={`syncthing-list-row syncthing-tone-${folderStatusTone(status)}`}
                    icon={<FolderStatusIcon folderStatus={status}/>}
                    label={folder.label ?? folder.id} onActivate={open} onClick={open}>
                 <span className="syncthing-list-status">{folderStatusText(status)}</span>
@@ -107,7 +108,7 @@ const DeviceRow: FC<{
 
     return (
         <Field focusable={true}
-               className={`syncthing-list-row${dimmed ? " syncthing-list-dimmed" : ""}`}
+               className={`syncthing-list-row${status != null ? ` syncthing-tone-${deviceStatusTone(status)}` : ""}${dimmed ? " syncthing-list-dimmed" : ""}`}
                icon={<Identicon ident={device.deviceID!}/>}
                label={device.name ?? device.deviceID} onActivate={open} onClick={open}>
             {status != null && (

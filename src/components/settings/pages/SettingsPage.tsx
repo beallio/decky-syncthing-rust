@@ -49,6 +49,7 @@ interface SettingsPageProps {
 
 // One page for every option: rows keep their place while loading and when the launch method changes.
 // SettingsDialogSubHeader is Steam's own Settings section header class (DialogControlsSectionHeader is uppercase).
+// Button rows use Field's default width like native Settings (content width, 160px minimum); dropdowns stay 250px.
 export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncthing-rust/setup"}) => {
 
     const [settings, setSettings] = useState<Settings | null>(null);
@@ -173,24 +174,23 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
         <DialogBody>
             <DialogControlsSection>
                 {error && (
-                    <Field label="Could not load settings" description={error} childrenContainerWidth="fixed">
+                    <Field label="Could not load settings" description={error}>
                         <DialogButton onClick={load}>Try Again</DialogButton>
                     </Field>
                 )}
                 {settings != null && settings.is_setup !== true ? (
-                    <Field label="Syncthing is not set up" description="Run setup to configure the connection."
-                           childrenContainerWidth="fixed">
+                    <Field label="Syncthing is not set up" description="Run setup to configure the connection.">
                         <DialogButton onClick={runSetup}>Run Setup</DialogButton>
                     </Field>
                 ) : (
                     <>
-                        <Field label="Syncthing" description={SYNC_STATUS[syncthing]} childrenContainerWidth="fixed">
+                        <Field label="Syncthing" description={SYNC_STATUS[syncthing]}>
                             <DialogButton disabled={disabled || toggling} onClick={toggleSyncthing}>
                                 {syncthing === SyncthingProcessState.Running || syncthing === SyncthingProcessState.Wait
                                     ? "Stop" : "Start"}
                             </DialogButton>
                         </Field>
-                        <Field label="Web UI" description="Open Syncthing in a browser." childrenContainerWidth="fixed">
+                        <Field label="Web UI" description="Open Syncthing in a browser.">
                             <DialogButton disabled={!running} onClick={() => {
                                 Router.CloseSideMenus();
                                 Navigation.NavigateToExternalWeb(WATCHDOG_PROXY_URL);
@@ -224,8 +224,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
             </DialogControlsSection>
             <DialogControlsSection>
                 <div className="SettingsDialogSubHeader">Setup</div>
-                <Field label="Setup wizard" description="Find Syncthing and set up the connection again."
-                       childrenContainerWidth="fixed">
+                <Field label="Setup wizard" description="Find Syncthing and set up the connection again.">
                     <DialogButton onClick={runSetup}>Run Setup</DialogButton>
                 </Field>
             </DialogControlsSection>
@@ -257,7 +256,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({setupRoute = "/decky-syncth
             </DialogControlsSection>
             <DialogControlsSection>
                 <div className="SettingsDialogSubHeader">Advanced</div>
-                <Field label="Watchdog" description={WATCHDOG_STATUS[watchdog]} childrenContainerWidth="fixed">
+                <Field label="Watchdog" description={WATCHDOG_STATUS[watchdog]}>
                     <DialogButton disabled={watchdog === "restarting"} onClick={() => showModal(
                         <ConfirmModal
                             strTitle="Restart watchdog?"

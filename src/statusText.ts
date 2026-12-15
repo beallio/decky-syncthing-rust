@@ -22,6 +22,40 @@ export function folderStatusText(status: FolderStatus): string {
     }
 }
 
+// Colour family of a status; the colours are in style.css (.syncthing-tone-*).
+export type StatusTone = "good" | "busy" | "bad" | "neutral";
+
+export function folderStatusTone(status: FolderStatus): StatusTone {
+    switch (status) {
+        case FolderStatus.Idle:
+        case FolderStatus.LocalAdditions:
+            return "good";
+        case FolderStatus.Syncing:
+        case FolderStatus.SyncPreparing:
+        case FolderStatus.SyncWaiting:
+        case FolderStatus.Scanning:
+        case FolderStatus.ScanWaiting:
+        case FolderStatus.Cleaning:
+        case FolderStatus.CleanWaiting:
+            return "busy";
+        case FolderStatus.Error:
+        case FolderStatus.FailedItems:
+        case FolderStatus.OutOfSync:
+        case FolderStatus.LocalUnencrypted:
+            return "bad";
+        default:
+            return "neutral";
+    }
+}
+
+export function deviceStatusTone(status: DeviceStatus): StatusTone {
+    switch (status) {
+        case DeviceStatus.InSync: return "good";
+        case DeviceStatus.Syncing: return "busy";
+        default: return "neutral";
+    }
+}
+
 export function deviceStatusText(status: DeviceStatus): string {
     switch (status) {
         case DeviceStatus.Disconnected: return "Disconnected";

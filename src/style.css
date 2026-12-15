@@ -217,3 +217,16 @@
     width: 20px;
     height: 20px;
 }
+
+/* Status colours from Steam's own UI: in-game green, accent blue, alert red. */
+.syncthing-tone-good { --syncthing-tone: #59bf40; }
+.syncthing-tone-busy { --syncthing-tone: #1a9fff; }
+.syncthing-tone-bad { --syncthing-tone: #de3618; }
+
+.syncthing-list-row .syncthing-list-status {
+    color: var(--syncthing-tone, #8b929a);
+}
+
+.syncthing-list-row svg:not(.syncthing-identicon) {
+    color: var(--syncthing-tone, inherit);
+}

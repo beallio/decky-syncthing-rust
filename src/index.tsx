@@ -57,7 +57,8 @@ export default definePlugin(() => {
     return {
         name: "Syncthing (Rust)",
         title: <div className={staticClasses.Title}>Syncthing</div>,
-        content: <QuickAccess/>,
+        // Decky lists only plugins with content in the Quick Access menu; it is the fallback when the Settings row cannot be added.
+        content: disposeNativeSettings ? undefined : <QuickAccess/>,
         icon: <SyncthingIcon/>,
         onDismount() {
             disposeNativeSettings?.();
