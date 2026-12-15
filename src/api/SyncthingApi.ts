@@ -434,8 +434,8 @@ export function deviceStatus(
     }
 
     if (connections.connections[device.deviceID!].connected) {
-        const deviceCompletion = (completions as unknown as Record<string, DeviceCompletion | undefined>)[device.deviceID!];
-        if (deviceCompletion && deviceCompletion.total === 100) {
+        // useDeviceCompletions already returns this one device's completion.
+        if (completions.total === 100) {
             return DeviceStatus.InSync;
         } else {
             return DeviceStatus.Syncing;

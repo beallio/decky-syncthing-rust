@@ -12,7 +12,7 @@
     "build:watchdog": "cargo build --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --release --locked --target x86_64-unknown-linux-musl",
     "package": "pnpm build && pnpm build:backend && pnpm build:watchdog && scripts/package.sh",
     "test": "cargo test --manifest-path backend-rust/Cargo.toml --locked && cargo test --manifest-path backend/decky-syncthing-watchdog/Cargo.toml --locked",
-    "test:frontend": "node scripts/test-native-settings.mjs && node scripts/test-native-settings-content.mjs"
+    "test:frontend": "node scripts/test-native-settings.mjs && node scripts/test-native-settings-content.mjs && node scripts/test-device-status.mjs"
   },
   "repository": {
     "type": "git",
