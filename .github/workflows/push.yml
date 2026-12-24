@@ -26,6 +26,14 @@ jobs:
     - name: Install JS dependencies
       run: pnpm install --frozen-lockfile
 
+    # The frontend shows this version, and the package job sets the same one.
+    - name: Set the pull request version
+      if: github.event_name == 'pull_request'
+      env: &pr_version_env
+        PR: ${{ github.event.pull_request.number }}
+        SHA: ${{ github.event.pull_request.head.sha }}
+      run: &set_pr_version npm pkg set version="$(node -p 'require("./package.json").version')-dev.pr$PR.g${SHA::7}"
+
     - name: Typecheck & build frontend
       run: |
         pnpm run typecheck
@@ -103,7 +111,7 @@ jobs:
         install -m 0755 backend-rust/target/x86_64-unknown-linux-musl/release/backend ci-bin/backend
         install -m 0755 backend/decky-syncthing-watchdog/target/x86_64-unknown-linux-musl/release/decky-syncthing-watchdog ci-bin/decky-syncthing-watchdog
         for bin in ci-bin/backend ci-bin/decky-syncthing-watchdog; do
-          if readelf -l "$bin" | grep -q INTERP; then
+          if grep -q INTERP < <(readelf -l "$bin"); then
             echo "$bin is dynamically linked" >&2
             exit 1
           fi
@@ -136,6 +144,11 @@ jobs:
       with:
         name: binaries
         path: bin
+
+    - name: Set the pull request version
+      if: github.event_name == 'pull_request'
+      env: *pr_version_env
+      run: *set_pr_version
 
     - name: Package release
       run: |

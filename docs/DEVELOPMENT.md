@@ -98,6 +98,14 @@ To make a release:
 2. Run `./run.sh scripts/quality-gates` and commit the version change.
 3. Push `main`. Create an annotated tag with the release notes (`git tag -a --cleanup=verbatim v<version>`) and push it (`git push origin v<version>`). GitHub Actions builds the binaries, packages the ZIP, and publishes the release.
 
+## Pull Request Test Builds
+
+Users of [beallio's Decky Loader fork](https://github.com/beallio/decky-loader) can install a build of an open pull request from **Settings > Testing**.
+
+- `push.yml` gives each pull request build the version `X.Y.Z-dev.pr<number>.g<commit>`. `publish-pr-build.yml` then puts it in the `pr-builds` prerelease and removes it when the pull request closes.
+- A pull request from a fork needs approval of its exact commit: review the full change, then run **Publish PR Build** by hand with the number and the commit.
+- `.github/scripts/publish_pr_build.py` is an unchanged copy of the Decky Loader template. See the [setup guide](https://github.com/beallio/decky-loader/blob/main/docs/guides/plugin-pr-builds.md) for updates and problems.
+
 ## README Screenshots
 
 The images in `docs/images/` are 1280×800 Gaming Mode captures (`gamescopectl screenshot`). They must show Steam Deck button icons (STEAM, A, B), not Xbox icons, and must not show the **Devices** section.
